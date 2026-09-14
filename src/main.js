@@ -2,7 +2,7 @@ import { JSONGrid } from './JSONGrid.js';
 import { DOMHelper } from './DOMHelper.js';
 import { state, setCurrentData, setMode, setTheme, resetPathState, setInputFormat, setRawOriginal } from './state.js';
 import { EditorWrapper } from './editor.js';
-import { copyShareURL, saveToURL, loadFromURL, clearURL } from './url.js';
+import { copyShareURL, saveToURL, loadFromURL, loadPathFromURL, clearURL } from './url.js';
 import { downloadJSON, downloadCSV, copyJSONToClipboard, downloadXML } from './export.js';
 import { computePathChanges, buildDiffDisplayData, applyDiffToGrid, clearDiffHighlights } from './diff.js';
 import { inferSchema, summarizeSchema } from './schema.js';
@@ -43,15 +43,19 @@ const searchClear   = document.getElementById('search-clear');
 const searchCount   = document.getElementById('search-count');
 const btnTheme      = document.getElementById('btn-theme');
 const xmlBadge      = document.getElementById('xml-badge');
+const focusBar      = document.getElementById('focus-bar');
+const focusBreadcrumb = document.getElementById('focus-breadcrumb');
 
 // ─── MAIN EDITOR ──────────────────────────────────────────────────────────────
+
+let _focusPath = [];
 
 const mainEditor = new EditorWrapper(
   editorMount,
   loadFromURL() ?? SAMPLE,
   (val) => {
     if (val.trim()) {
-      saveToURL(val);
+      saveToURL(val, _focusPath);
       // Auto-switch language so the JSON linter doesn't fire on XML content.
       if (looksLikeXML(val)) {
         mainEditor.setLanguage('xml');
@@ -87,6 +91,7 @@ let _fullSchema = null;
 function renderGrid(data) {
   setCurrentData(data);
   resetPathState();
+  _focusPath = [];
   _renderDOM(data);
 }
 
@@ -95,22 +100,76 @@ function renderGrid(data) {
  */
 function _renderDOM(data) {
   JSONGrid.resetInstanceCounter();
-  const grid = new JSONGrid(data, container, [], (updated) => {
+  const grid = new JSONGrid(data, container, _focusPath, (updated) => {
     setCurrentData(updated);
     // Only sync editor + URL when the original source was JSON;
     // XML source editor is read-only so we leave it unchanged.
     if (state.inputFormat === 'json') {
       mainEditor.setValue(JSON.stringify(updated, null, 2));
-      if (state.mode === 'normal') saveToURL(JSON.stringify(updated, null, 2));
+      if (state.mode === 'normal') saveToURL(JSON.stringify(updated, null, 2), _focusPath);
     }
   });
   grid.render();
+  _renderFocusBar();
   if (pathDisplay) pathDisplay.textContent = 'Hover over a value to see its path';
   // Keep schema panel in sync if it's currently open.
   if (!document.getElementById('schema-panel')?.classList.contains('hidden')) {
     refreshSchemaPanel();
   }
 }
+
+function _valueAtPath(path) {
+  let value = state.currentData;
+  for (const segment of path) {
+    if (value === null || typeof value !== 'object' || !(segment in value)) return undefined;
+    value = value[segment];
+  }
+  return value;
+}
+
+function _focus(path) {
+  const value = _valueAtPath(path);
+  if (value === undefined) return false;
+  _focusPath = path;
+  resetPathState();
+  _renderDOM(value);
+  if (state.inputFormat === 'json') saveToURL(mainEditor.getValue(), _focusPath);
+  return true;
+}
+
+function _renderFocusBar() {
+  if (!focusBar || !focusBreadcrumb) return;
+  focusBar.classList.toggle('hidden', _focusPath.length === 0);
+  focusBreadcrumb.innerHTML = '';
+
+  ['root', ..._focusPath].forEach((label, index) => {
+    if (index > 0) {
+      const separator = document.createElement('span');
+      separator.className = 'focus-separator';
+      separator.textContent = '\u203a';
+      separator.setAttribute('aria-hidden', 'true');
+      focusBreadcrumb.appendChild(separator);
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn-inline focus-crumb';
+    button.textContent = String(label);
+    button.dataset.jsonSegments = JSON.stringify(_focusPath.slice(0, index));
+    focusBreadcrumb.appendChild(button);
+  });
+}
+
+container?.addEventListener('click', (event) => {
+  const button = event.target.closest('.focus-node');
+  if (!button || state.mode !== 'normal') return;
+  event.stopPropagation();
+  _focus(JSON.parse(button.dataset.jsonSegments));
+});
+
+focusBreadcrumb?.addEventListener('click', (event) => {
+  const button = event.target.closest('.focus-crumb');
+  if (button) _focus(JSON.parse(button.dataset.jsonSegments));
+});
 
 // ─── SCHEMA ───────────────────────────────────────────────────────────────────
 
@@ -303,6 +362,8 @@ document.getElementById('btn-clear')?.addEventListener('click', () => {
   _exitXMLMode();
   mainEditor.setValue('');
   container.innerHTML = '';
+  _focusPath = [];
+  _renderFocusBar();
   clearURL();
 });
 
@@ -319,13 +380,13 @@ document.getElementById('btn-unlock-xml')?.addEventListener('click', () => {
   const json = JSON.stringify(state.currentData, null, 2);
   _exitXMLMode();
   mainEditor.setValue(json);
-  saveToURL(json);
+  saveToURL(json, _focusPath);
 });
 
 // Share
 document.getElementById('btn-share')?.addEventListener('click', async () => {
   try {
-    await copyShareURL(mainEditor.getValue());
+    await copyShareURL(mainEditor.getValue(), _focusPath);
     flashBtn('btn-share', 'copied!');
   } catch {
     showToast('Could not copy share link.', 'error');
@@ -372,12 +433,13 @@ exportMenu?.addEventListener('click', (e) => {
   if (!btn) return;
   closeExportMenu();
   if (!state.currentData) { showToast('Nothing to export. Render a grid first.', 'error'); return; }
+  const data = _valueAtPath(_focusPath);
   const fmt = btn.dataset.export;
-  if (fmt === 'json')      downloadJSON(state.currentData);
-  if (fmt === 'csv')       downloadCSV(state.currentData);
-  if (fmt === 'xml')       downloadXML(state.currentData);
+  if (fmt === 'json')      downloadJSON(data);
+  if (fmt === 'csv')       downloadCSV(data);
+  if (fmt === 'xml')       downloadXML(data);
   if (fmt === 'clipboard') {
-    copyJSONToClipboard(state.currentData)
+    copyJSONToClipboard(data)
       .then(() => flashBtn('btn-export', 'copied!'))
       .catch(() => showToast('Clipboard unavailable.', 'error'));
   }
@@ -392,6 +454,8 @@ document.getElementById('btn-diff')?.addEventListener('click', () => {
 });
 
 function enterDiff() {
+  _focusPath = [];
+  _renderFocusBar();
   setMode('diff');
   editorSingle.classList.add('hidden');
   editorDual.classList.remove('hidden');
@@ -763,4 +827,6 @@ document.addEventListener('keydown', (e) => {
 const _urlRaw = loadFromURL();
 if (_urlRaw) {
   parseAndRender(_urlRaw);
+  const path = loadPathFromURL();
+  if (path.length) _focus(path);
 }

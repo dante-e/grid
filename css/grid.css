@@ -397,6 +397,19 @@ span.editable:focus {
 .expander:hover .expander-toggle { color: var(--accent-hover); }
 .expander-title  { color: var(--text); font-weight: 500; }
 .expander-count  { color: var(--text-dim); font-size: 10px; padding: 0 1px; }
+.focus-node { opacity: 0.55; }
+.expander:hover .focus-node,
+.focus-node:focus-visible { opacity: 1; }
+
+/* ─── Focus breadcrumb ───────────────────────────────────────────────────────── */
+.focus-bar {
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 8px; border-bottom: 1px solid var(--border);
+  color: var(--text-dim); overflow-x: auto; white-space: nowrap;
+}
+.focus-label { font-size: 10px; }
+#focus-breadcrumb { display: flex; align-items: center; gap: 3px; }
+.focus-separator { color: var(--text-dim); }
 
 /* ─── Search highlight ───────────────────────────────────────────────────────── */
 mark.highlight {

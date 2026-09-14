@@ -15,6 +15,25 @@ test('production deployment loads and renders a grid', async ({ page }) => {
   expect(consoleErrors).toEqual([]);
 });
 
+test('focuses a nested subtree and returns through breadcrumbs', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Render grid' }).click();
+  await page.getByRole('button', { name: 'Focus members' }).click();
+
+  await expect(page.getByRole('navigation', { name: 'Focused JSON path' })).toBeVisible();
+  await expect(page.locator('#focus-breadcrumb')).toHaveText(/root.*members/);
+  await expect(page.locator('[data-json-pointer="/0/name"]')).toHaveCount(0);
+  await expect(page.locator('[data-json-pointer="/members/0/name"]')).toHaveText('Bentley Clayton');
+  await expect(page.getByRole('region', { name: 'Data grid output' })).not.toContainText('squadName');
+  await expect(page).toHaveURL(/[#&]p=/);
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Data grid output' })).not.toContainText('squadName');
+  await page.getByRole('button', { name: 'root', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Data grid output' })).toContainText('squadName');
+  await expect(page.getByRole('navigation', { name: 'Focused JSON path' })).toBeHidden();
+});
+
 test('production deployment exposes hosting metadata', async ({ request }) => {
   const [cname, robots, sitemap] = await Promise.all([
     request.get('/CNAME'),
