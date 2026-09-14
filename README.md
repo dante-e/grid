@@ -10,6 +10,7 @@ A fast, browser-based tool for visualising, editing and comparing JSON and XML a
 
 - **JSON & XML support:** paste either format and the editor auto-detects it
 - **Interactive grid:** nested objects and arrays render as collapsible tables
+- **Subtree focus:** isolate a nested object or array, navigate back with breadcrumbs, and share or export that view
 - **Inline editing:** click any value in the grid to edit it in place
 - **Diff / compare:** side-by-side diff with added / removed / modified highlights and jump-to-change navigation
 - **Full-text search:** highlights matches across the grid with ↑ ↓ navigation
@@ -35,6 +36,7 @@ A fast, browser-based tool for visualising, editing and comparing JSON and XML a
 
 #### Navigate the grid
 - Click `[+]` / `[-]` to expand or collapse nested nodes
+- Click **focus** beside a nested object or array to isolate it; use the breadcrumb to return
 - Hover any cell to see its path in the bar at the bottom
 - Click a cell to lock the path, click again to unlock
 - Click **copy path** to copy it to clipboard

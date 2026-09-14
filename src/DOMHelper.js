@@ -21,7 +21,7 @@ export const DOMHelper = {
     return element;
   },
 
-  createExpander(title, count, target, isObject) {
+  createExpander(title, count, target, isObject, path = []) {
     const brackets = isObject ? ['{', '}'] : ['[', ']'];
     const expander = document.createElement('span');
     expander.classList.add('expander');
@@ -33,7 +33,12 @@ export const DOMHelper = {
     titleElement.textContent = String(title);
     const countElement = DOMHelper.createElement('span', undefined, 'expander-count');
     countElement.textContent = `${brackets[0]}${count}${brackets[1]}`;
-    expander.append(toggle, titleElement, countElement);
+    const focusButton = DOMHelper.createElement('button', undefined, ['btn-inline', 'focus-node']);
+    focusButton.type = 'button';
+    focusButton.textContent = 'focus';
+    focusButton.setAttribute('aria-label', `Focus ${String(title)}`);
+    focusButton.dataset.jsonSegments = JSON.stringify(path);
+    expander.append(toggle, titleElement, countElement, focusButton);
 
     expander.setAttribute(DOMHelper.EXPANDER_TARGET_ATTRIBUTE, target.id);
     expander.addEventListener('click', DOMHelper.onExpanderClick);
@@ -41,6 +46,7 @@ export const DOMHelper = {
   },
 
   onExpanderClick(event) {
+    if (event.target.closest('.focus-node')) return;
     const expander = event.target.closest('.expander');
     if (!expander) return;
     const tableId = expander.getAttribute(DOMHelper.EXPANDER_TARGET_ATTRIBUTE);
