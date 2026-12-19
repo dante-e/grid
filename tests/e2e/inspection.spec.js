@@ -289,3 +289,19 @@ test('format keeps drafts private until Apply and preserves undo', async ({page}
   await page.click('#undo');
   await expect(page.locator('[data-json-pointer="/members/0/name"]')).toBeVisible();
 });
+
+test('large pages remain usable after cancel and commit', async ({page}) => {
+  await paste(page, JSON.stringify(Array.from({length:130}, (_,id) => ({id, pad:'x'.repeat(8200)}))));
+  const first = page.locator('[data-json-pointer="/0/id"]');
+  await first.dblclick();
+  await page.keyboard.press('Escape');
+  await page.locator('.pager button').last().click();
+  const next = page.locator('[data-json-pointer="/120/id"]');
+  await next.dblclick();
+  await page.keyboard.type('777');
+  await page.keyboard.press('Enter');
+  await page.locator('.pager button').first().click();
+  await expect(first).toHaveText('0');
+  await page.locator('.pager button').last().click();
+  await expect(next).toHaveText('777');
+});
