@@ -960,6 +960,7 @@ async function start() {
   if (initial && await parseAndRender(initial.text, 'Restored', false)) {
     if (initial.path.length) await _focus(initial.path);
     else if (location.hash) saveSession(initial.text, []);
+    showSource(true);
     return;
   }
   if (ticket !== revision && !manual.open) return;
