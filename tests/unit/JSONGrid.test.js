@@ -30,6 +30,45 @@ describe('JSONGrid', () => {
     expect(JSONGrid.parseTypedValue(raw, hint)).toBe(expected);
   });
 
+  it('keeps array index cells non-editable while value cells are editable', () => {
+    const container = document.createElement('div');
+    new JSONGrid([{ name: 'Ada' }], container).render();
+
+    const indexCell = container.querySelector('[data-row-index="true"]');
+    expect(indexCell).not.toBeNull();
+    expect(indexCell.getAttribute('contenteditable')).toBeNull();
+
+    const valueCell = container.querySelector('[data-json-pointer="/0/name"]');
+    expect(valueCell).not.toBeNull();
+    expect(valueCell.getAttribute('contenteditable')).toBe('true');
+  });
+
+  it.each([
+    ['abc', 'number', 'abc'],
+    ['02138', 'string', '02138'],
+    ['007', 'string', '007'],
+    ['', 'number', ''],
+  ])('parses %s using a %s hint safely', (raw, hint, expected) => {
+    expect(JSONGrid.parseTypedValue(raw, hint)).toBe(expected);
+  });
+
+  it('immutably updates nested objects and arrays', () => {
+    const root = { users: [{ name: 'Ada', tags: ['math'] }] };
+    const updated = JSONGrid.setValueAtPath(root, ['users', 0, 'name'], 'Grace');
+
+    expect(updated).toEqual({ users: [{ name: 'Grace', tags: ['math'] }] });
+    expect(root).toEqual({ users: [{ name: 'Ada', tags: ['math'] }] });
+    expect(updated).not.toBe(root);
+    expect(updated.users).not.toBe(root.users);
+    expect(updated.users[0]).not.toBe(root.users[0]);
+
+    const arrayRoot = [1, { deep: [2, 3] }];
+    const updatedArray = JSONGrid.setValueAtPath(arrayRoot, [1, 'deep', 0], 99);
+    expect(updatedArray).toEqual([1, { deep: [99, 3] }]);
+    expect(arrayRoot).toEqual([1, { deep: [2, 3] }]);
+    expect(updatedArray).not.toBe(arrayRoot);
+  });
+
   it('toggles nested tables through their expander', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
