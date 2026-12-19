@@ -4,7 +4,7 @@
 
 JSON Grid shows JSON and XML responses as tables in your browser. You can find a value and copy its path.
 
-[![The payment result for order ORD-8040 is timeout. The path is x[2].payment.result.](public/grid.png)](https://www.jsongrid.dev/)
+[![Search for timeout in orders.json, select the result for ORD-8040, and copy x[2].payment.result.](docs/grid-demo.gif)](https://www.jsongrid.dev/)
 
 ## Find a payment error
 
