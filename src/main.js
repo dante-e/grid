@@ -6,6 +6,7 @@ import { copyShareURL, saveToURL, loadFromURL, loadPathFromURL, clearURL } from 
 import { downloadJSON, downloadCSV, copyJSONToClipboard, downloadXML } from './export.js';
 import { computePathChanges, buildDiffDisplayData, applyDiffToGrid, clearDiffHighlights } from './diff.js';
 import { inferSchema, summarizeSchema } from './schema.js';
+import { highlightTextNodes, removeHighlights } from './search.js';
 import { XMLParser, XMLBuilder } from 'fast-xml-parser';
 
 // ─── SAMPLE ───────────────────────────────────────────────────────────────────
@@ -634,7 +635,7 @@ function _search() {
   // Only target leaf nodes (value spans, header cells, row-name cells) to
   // avoid double-processing the same text through nested table recursion.
   container.querySelectorAll('span[data-json-path], th, td.rowName').forEach((el) => {
-    if (_highlight(el, query)) _expandAncestors(el);
+    if (highlightTextNodes(el, query)) _expandAncestors(el);
   });
 
   // Hide data rows that contain no match (header rows are kept)
@@ -655,7 +656,7 @@ function _search() {
 }
 
 function _clearSearch() {
-  _removeHighlights();
+  removeHighlights(container);
   _showAllRows();
   _shrinkAll();
   _matchEls = [];
@@ -695,16 +696,6 @@ function _updateCounter() {
     : '0';
 }
 
-function _removeHighlights() {
-  container.querySelectorAll('.highlight').forEach((el) => {
-    const parent = el.parentNode;
-    if (parent) {
-      parent.replaceChild(document.createTextNode(el.textContent ?? ''), el);
-      parent.normalize();
-    }
-  });
-}
-
 function _showAllRows() {
   container.querySelectorAll('tr.search-hidden')
     .forEach((tr) => tr.classList.remove('search-hidden'));
@@ -733,30 +724,6 @@ function _expandAncestors(el) {
     }
     p = p.parentElement;
   }
-}
-
-function _highlight(element, query) {
-  let count = 0;
-  element.childNodes.forEach((child) => {
-    if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
-      const text = child.textContent;
-      const regex = new RegExp(`(${_esc(query)})`, 'gi');
-      if (regex.test(text)) {
-        const html = text.replace(regex, '<mark class="highlight">$1</mark>');
-        const frag = document.createElement('span');
-        frag.innerHTML = html;
-        count += frag.querySelectorAll('.highlight').length;
-        element.replaceChild(frag, child);
-      }
-    } else if (child.nodeType === Node.ELEMENT_NODE) {
-      count += _highlight(child, query);
-    }
-  });
-  return count;
-}
-
-function _esc(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 // ─── DRAG & DROP ─────────────────────────────────────────────────────────────
