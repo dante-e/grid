@@ -1,3 +1,4 @@
+import { stringifyJSON } from './json.js';
 import { toJSONPointer } from './path.js';
 
 /**
@@ -63,7 +64,7 @@ function _diffValues(left, right, path, changes) {
   }
 
   // Primitives or type mismatch
-  if (JSON.stringify(left) !== JSON.stringify(right)) {
+  if (stringifyJSON(left) !== stringifyJSON(right)) {
     const pointer = toJSONPointer(path);
     changes.modified.add(pointer);
     changes.before.set(pointer, _formatValue(left));
@@ -72,7 +73,7 @@ function _diffValues(left, right, path, changes) {
 
 function _formatValue(value) {
   if (value === null) return 'null';
-  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'object') return stringifyJSON(value);
   return String(value);
 }
 
