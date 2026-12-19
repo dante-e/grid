@@ -100,3 +100,9 @@ On macOS, use `Command` in place of `Ctrl`.
 | Copy the path if the browser permits this shortcut | `Ctrl+Shift+C` |
 | Change a JSON value that has keyboard focus | `F2` |
 | Apply the source or start a comparison | `Ctrl+Enter` |
+
+## Work with multiple documents
+
+Select **+** to open a blank document. Select a numbered tab to switch documents. Each tab remembers its applied document, source draft, focus and last replacement for Undo paste. Select the close button to discard a tab. Exit comparison mode before switching tabs.
+
+Tabs stay in memory. Reloading keeps only the active applied document, subject to the storage limit above. Export your work before closing a tab or reloading.
