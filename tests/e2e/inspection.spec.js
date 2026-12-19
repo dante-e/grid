@@ -268,3 +268,24 @@ test('rapid search while parsing, editing a distant record, and undo', async ({p
   await page.locator('#undo').click();
   await expect(page.locator('#container')).toContainText('Bentley Clayton');
 });
+
+test('format keeps drafts private until Apply and preserves undo', async ({page}) => {
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async text => { window.link = text; } }
+  }));
+  await page.locator('#editor-cm .cm-content').click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('{"draft":true}');
+  await page.click('#btn-format');
+  await page.click('#more');
+  await page.click('#btn-share');
+  await page.waitForFunction(() => window.link);
+  const fresh = await page.context().newPage();
+  await fresh.goto(await page.evaluate(() => window.link));
+  await expect(fresh.locator('[data-json-pointer="/members/0/name"]')).toBeVisible();
+  await fresh.close();
+  await page.click('#btn-grid');
+  await expect(page.locator('[data-json-pointer="/draft"]')).toBeVisible();
+  await page.click('#undo');
+  await expect(page.locator('[data-json-pointer="/members/0/name"]')).toBeVisible();
+});
