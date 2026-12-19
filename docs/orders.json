@@ -1,0 +1,140 @@
+[
+  {
+    "orderId": "ORD-8042",
+    "customer": "Maya Chen",
+    "items": [
+      {
+        "sku": "SKU-101",
+        "quantity": 1
+      }
+    ],
+    "status": "paid",
+    "currency": "CAD",
+    "total": 124,
+    "payment": {
+      "method": "credit_card",
+      "provider": "Visa",
+      "lastFour": "4242",
+      "result": "approved"
+    }
+  },
+  {
+    "orderId": "ORD-8041",
+    "customer": "Jon Bell",
+    "items": [
+      {
+        "sku": "SKU-201",
+        "quantity": 1
+      },
+      {
+        "sku": "SKU-202",
+        "quantity": 1
+      }
+    ],
+    "status": "paid",
+    "currency": "CAD",
+    "total": 86.5,
+    "payment": {
+      "method": "credit_card",
+      "provider": "Visa",
+      "lastFour": "4242",
+      "result": "approved"
+    }
+  },
+  {
+    "orderId": "ORD-8040",
+    "customer": "Ada Kim",
+    "items": [
+      {
+        "sku": "SKU-301",
+        "quantity": 1
+      },
+      {
+        "sku": "SKU-302",
+        "quantity": 1
+      },
+      {
+        "sku": "SKU-303",
+        "quantity": 1
+      }
+    ],
+    "status": "failed",
+    "currency": "CAD",
+    "total": 249,
+    "payment": {
+      "method": "credit_card",
+      "provider": "Visa",
+      "lastFour": "4242",
+      "result": "timeout"
+    }
+  },
+  {
+    "orderId": "ORD-8039",
+    "customer": "Leo Park",
+    "items": [
+      {
+        "sku": "SKU-401",
+        "quantity": 1
+      }
+    ],
+    "status": "paid",
+    "currency": "CAD",
+    "total": 42,
+    "payment": {
+      "method": "credit_card",
+      "provider": "Visa",
+      "lastFour": "4242",
+      "result": "approved"
+    }
+  },
+  {
+    "orderId": "ORD-8038",
+    "customer": "Iris Shah",
+    "items": [
+      {
+        "sku": "SKU-501",
+        "quantity": 1
+      },
+      {
+        "sku": "SKU-502",
+        "quantity": 1
+      }
+    ],
+    "status": "paid",
+    "currency": "CAD",
+    "total": 135.9,
+    "payment": {
+      "method": "credit_card",
+      "provider": "Visa",
+      "lastFour": "4242",
+      "result": "approved"
+    }
+  },
+  {
+    "orderId": "ORD-8037",
+    "customer": "Finn Cole",
+    "items": [
+      {
+        "sku": "SKU-601",
+        "quantity": 1
+      },
+      {
+        "sku": "SKU-602",
+        "quantity": 1
+      },
+      {
+        "sku": "SKU-603",
+        "quantity": 1
+      }
+    ],
+    "status": "pending",
+    "currency": "CAD",
+    "total": 59,
+    "payment": {
+      "method": "credit_card",
+      "provider": "Visa",
+      "lastFour": "4242",
+      "result": "pending"
+    }
+  }
+]

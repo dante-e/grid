@@ -1,177 +1,121 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <!-- Primary SEO -->
-    <title>JSON Grid - Online JSON &amp; XML Viewer, Diff Checker, Formatter &amp; Editor</title>
-    <meta name="description" content="Free online tool to visualise, diff, explore and edit JSON and XML as an interactive grid. Paste or drop your data, compare two documents side-by-side, search, export to CSV or XML, and share via URL." />
-    <meta name="keywords" content="JSON viewer, JSON formatter, JSON editor, JSON to table, JSON diff checker, JSON compare, XML viewer, XML diff, XML formatter, JSON grid, JSON explorer, online JSON tool" />
+    <title>JSON Grid · JSON and XML viewer</title>
+    <meta name="description" content="Inspect JSON and XML in your browser. Search nested records and copy a value or its path." />
     <link rel="canonical" href="https://www.jsongrid.dev/" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./css/grid.css" />
 
-    <!-- Open Graph (link previews in Slack, Discord, iMessage, LinkedIn…) -->
-    <meta property="og:type"        content="website" />
-    <meta property="og:url"         content="https://www.jsongrid.dev/" />
-    <meta property="og:title"       content="JSON Grid - Online JSON &amp; XML Viewer, Diff Checker, Formatter &amp; Editor" />
-    <meta property="og:description" content="Instantly visualise JSON and XML as an interactive grid. Diff two documents side-by-side, search, inline-edit, export to CSV or XML, and share via URL, all in the browser." />
-    <meta property="og:image"       content="https://www.jsongrid.dev/og-image.png" />
-    <meta property="og:image:width"  content="1200" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.jsongrid.dev/" />
+    <meta property="og:title" content="JSON Grid" />
+    <meta property="og:description" content="Find a value in a JSON or XML response. Copy its path from the grid." />
+    <meta property="og:image" content="https://www.jsongrid.dev/grid.png" />
+    <meta property="og:image:alt" content="JSON Grid shows payment details below an order." />
+    <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:site_name"   content="JSON Grid" />
+    <meta name="twitter:card" content="summary_large_image" />
 
-    <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary_large_image" />
-    <meta name="twitter:url"         content="https://www.jsongrid.dev/" />
-    <meta name="twitter:title"       content="JSON Grid - Online JSON &amp; XML Viewer, Diff Checker, Formatter &amp; Editor" />
-    <meta name="twitter:description" content="Instantly visualise JSON and XML as an interactive grid. Diff two documents side-by-side, search, inline-edit, export to CSV or XML, and share via URL, all in the browser." />
-    <meta name="twitter:image"       content="https://www.jsongrid.dev/og-image.png" />
-
-    <!-- Structured data: WebApplication schema -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "JSON Grid",
       "url": "https://www.jsongrid.dev/",
-      "description": "Free online tool to visualise, diff, explore and edit JSON and XML as an interactive grid.",
+      "description": "Inspect JSON and XML in your browser. Search nested records and copy a value or its path.",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Any",
-      "browserRequirements": "Requires a modern browser with JavaScript enabled",
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "USD"
-      },
-      "featureList": [
-        "JSON viewer and formatter",
-        "XML viewer and formatter",
-        "Interactive editable grid",
-        "JSON diff checker and compare",
-        "XML diff checker and compare",
-        "Export to JSON, CSV, XML",
-        "Share via compressed URL",
-        "Full-text search with navigation",
-        "Dark and light theme"
-      ]
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
     }
     </script>
-
-    <link rel="icon" type="image/png" href="./assets/json-5.png" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./css/grid.css" />
   </head>
   <body>
-    <!-- Visually hidden heading for SEO and screen readers -->
-    <h1 class="visually-hidden">JSON Grid - Online JSON &amp; XML Viewer, Diff Checker, Formatter and Editor</h1>
+    <noscript>Enable JavaScript to use JSON Grid.</noscript>
 
-    <noscript>
-      <div style="font-family:monospace;padding:2rem;text-align:center">
-        JSON Grid requires JavaScript. Please enable it in your browser to use this tool.
-      </div>
-    </noscript>
+    <header class="top">
+      <h1 class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v18h5M16 3h5v18h-5M8 8h8M8 12h8M8 16h8"/></svg>JSON Grid</h1>
+      <span id="filename"></span>
+      <div class="spacer"></div>
+      <button id="undo" hidden>Undo paste</button>
+      <button id="source" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source</button>
+      <button id="leave-diff" hidden>Exit diff</button>
+      <button id="btn-paste" class="primary" aria-label="Paste from clipboard" title="Paste JSON or XML"><svg viewBox="0 0 24 24"><path d="M8 5H5v16h14V5h-3M9 3h6v5H9zM9 13h6M9 17h4"/></svg>Paste</button>
+      <button id="more" aria-label="More tools" aria-controls="tools" aria-expanded="false"><svg viewBox="0 0 24 24"><path stroke-width="3" d="M4 12h.1M12 12h.1M20 12h.1"/></svg></button>
+      <nav id="tools" aria-label="More tools" hidden>
+        <button id="open-file">Open file…</button><input type="file" id="file" accept=".json,.xml" hidden>
+        <button id="btn-diff" aria-label="Toggle diff mode">Compare documents</button>
+        <button id="btn-schema" aria-label="Infer JSON Schema">Schema</button>
+        <button id="btn-share" aria-label="Copy share link">Copy share link</button>
+        <div id="export-menu" aria-label="Export options">
+          <span>Export</span>
+          <button data-export="json">JSON</button><button data-export="csv">CSV</button><button data-export="xml">XML</button><button data-export="clipboard">Copy JSON</button>
+        </div>
+        <button id="btn-theme">Light theme</button>
+        <button id="btn-clear">Clear document</button>
+        <button id="sample">Load sample</button>
+        <a href="https://github.com/dante-e/grid" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </header>
+    <div id="drop-overlay" aria-hidden="true">Drop JSON or XML</div>
+    <main class="app-layout">
 
-    <div class="app-layout">
-
-      <!-- Editor Panel -->
       <div class="editor-panel" id="editor-panel">
 
-        <!-- Single-editor (normal mode) -->
         <div id="editor-single">
+          <div class="editor-actions"><strong>Source</strong><div class="spacer"></div>
+            <button id="btn-format">Format</button><button id="btn-grid" class="primary" aria-label="Render grid" title="Ctrl + Enter">Apply</button></div>
           <div id="editor-cm" class="cm-host"></div>
           <div id="xml-badge" class="xml-badge hidden">
-            <span class="xml-badge-label">XML mode</span>
-            <button id="btn-unlock-xml" class="btn-inline">convert to JSON</button>
+            <span class="xml-badge-label">XML</span>
+            <button id="btn-unlock-xml" class="btn-inline">Convert to JSON</button>
           </div>
         </div>
 
-        <!-- Dual-editor (diff mode, hidden by default) -->
         <div id="editor-dual" class="hidden">
           <div class="diff-pane">
-            <div class="diff-pane-label">original</div>
+            <div class="diff-pane-label">Original</div>
             <div id="editor-left" class="cm-host"></div>
           </div>
           <div class="diff-pane">
-            <div class="diff-pane-label">modified</div>
+            <div class="diff-pane-label">Modified</div>
             <div id="editor-right" class="cm-host"></div>
           </div>
-          <button id="btn-run-diff" class="btn-run-diff" aria-label="Run diff">run diff</button>
+          <button id="btn-run-diff" class="btn-run-diff" aria-label="Run diff">Run diff</button>
         </div>
 
-        <!-- Drop-zone overlay -->
-        <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
-          <span>drop .json or .xml file</span>
-        </div>
       </div>
-
-      <!-- Toolbar -->
-      <nav class="toolbar" aria-label="Tools">
-        <div class="toolbar-actions">
-          <button id="btn-grid" class="btn" aria-label="Render grid">grid</button>
-          <button id="btn-clear" class="btn" aria-label="Clear editor">clear</button>
-          <button id="btn-paste" class="btn" aria-label="Paste from clipboard">paste</button>
-          <button id="btn-format" class="btn" aria-label="Format JSON or XML">format</button>
-
-          <div class="toolbar-sep" role="separator"></div>
-
-          <button id="btn-share" class="btn" aria-label="Copy share link">share</button>
-
-          <div class="export-wrap">
-            <button id="btn-export" class="btn" aria-label="Export data" aria-expanded="false" aria-haspopup="true">export</button>
-            <div id="export-menu" class="export-menu" role="menu" aria-label="Export options">
-              <button data-export="json" role="menuitem">JSON</button>
-              <button data-export="csv" role="menuitem">CSV</button>
-              <button data-export="xml" role="menuitem">XML</button>
-              <button data-export="clipboard" role="menuitem">Copy</button>
-            </div>
-          </div>
-
-          <button id="btn-diff" class="btn" aria-label="Toggle diff mode">diff</button>
-          <button id="btn-schema" class="btn" aria-label="Infer JSON Schema">schema</button>
-
-          <div class="toolbar-sep" role="separator"></div>
-
-          <button id="btn-theme" class="btn" aria-label="Toggle theme">light</button>
-        </div>
-
-        <div class="search-wrap">
-          <input
-            type="text"
-            id="search-input"
-            class="search-input"
-            placeholder="search"
-            aria-label="Search grid values"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <div class="search-controls">
-            <span id="search-count" class="search-count" aria-live="polite"></span>
-            <button id="search-prev" class="search-nav" aria-label="Previous match">↑</button>
-            <button id="search-next" class="search-nav" aria-label="Next match">↓</button>
-            <button id="search-clear" class="search-clear" aria-label="Clear search">✕</button>
-          </div>
-        </div>
-      </nav>
-
-      <!-- Grid Output -->
       <div class="grid-panel">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg>
+          <input id="search-input" placeholder="Find a key or value…" aria-label="Find a key or value" autocomplete="off" spellcheck="false">
+          <kbd>/</kbd>
+          <span id="search-count" aria-live="polite"></span>
+          <button id="search-prev" aria-label="Previous match">↑</button>
+          <button id="search-next" aria-label="Next match">↓</button>
+          <button id="search-clear" aria-label="Clear search">×</button>
+          <select id="scope" aria-label="Search in"><option value="all">All</option><option value="keys">Keys</option><option value="values">Values</option></select>
+        </div>
+        <div class="grid-actions">
+          <span id="summary"></span><div class="spacer"></div>
+          <button id="filter" aria-pressed="false" hidden>Matches only</button>
+          <button id="expand">Expand all</button><button id="collapse">Collapse all</button>
+        </div>
         <nav id="focus-bar" class="focus-bar hidden" aria-label="Focused JSON path">
-          <span class="focus-label">focus:</span>
           <div id="focus-breadcrumb"></div>
         </nav>
         <div id="container" class="json-grid-container" role="region" aria-label="Data grid output"></div>
       </div>
 
-    </div>
+    </main>
 
-    <!-- Schema Sidebar -->
     <aside id="schema-panel" class="schema-panel hidden" aria-label="Inferred JSON Schema">
       <div class="schema-panel-header">
         <span class="schema-panel-title">JSON Schema</span>
-        <button id="btn-copy-schema" class="btn-inline">copy schema</button>
+        <button id="btn-copy-schema" class="btn-inline">Copy schema</button>
         <button id="btn-schema-close" class="btn-inline schema-close" aria-label="Close schema panel">&#x2715;</button>
       </div>
       <div class="schema-table-wrap">
@@ -179,7 +123,7 @@
           <thead>
             <tr>
               <th>Key</th>
-              <th>Type(s)</th>
+              <th>Type</th>
               <th>Nullable</th>
             </tr>
           </thead>
@@ -188,23 +132,23 @@
       </div>
     </aside>
 
-    <!-- Path Panel -->
     <div id="json-path-panel" role="status" aria-live="polite">
-      <span id="json-path-display">Hover over a value to see its path</span>
-      <button id="copy-path-button" class="btn-inline" aria-label="Copy JSON path">copy path</button>
+      <svg viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>
+      <span id="json-path-display">x</span><div class="spacer"></div>
+      <button id="copy-value" hidden>Copy value</button>
+      <button id="copy-path-button" aria-label="Copy JSON path">Copy path</button>
     </div>
-
-    <!-- Footer -->
-    <footer class="footer-bar">
-      <a href="https://github.com/dante-e" target="_blank" rel="noopener noreferrer">made by dante e.</a>
-      <span class="visually-hidden">
-        JSON Grid is a free browser-based tool for viewing, formatting, editing and comparing JSON and XML data.
-        Paste JSON or XML into the editor, click grid to render it as a collapsible interactive table,
-        search values, diff and compare two documents side-by-side with added/removed/modified highlights,
-        export to JSON, CSV or XML, and share results via a compressed URL.
-      </span>
-    </footer>
-
+    <div id="actions" hidden>
+      <button data-action="value">Copy value <kbd>Ctrl C</kbd></button>
+      <button data-action="path">Copy path <kbd>Ctrl Shift C</kbd></button>
+      <button data-action="edit">Edit value <kbd>F2</kbd></button>
+      <button data-action="record">Copy parent JSON</button>
+      <button data-action="focus">Focus parent</button>
+    </div>
+    <dialog id="manual"><form method="dialog"><strong>Paste JSON or XML</strong><button aria-label="Close">×</button></form>
+      <p id="input-error" role="alert"></p><textarea placeholder="Paste here with Ctrl + V or ⌘ + V" aria-label="Paste JSON or XML"></textarea>
+      <button id="manual-apply" class="primary">View grid</button>
+    </dialog>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

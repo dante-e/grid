@@ -1,8 +1,10 @@
 {
   "name": "grid",
   "version": "2.0.0",
-  "description": "JSONGrid - Convert JSON data to an interactive grid for visualization",
+  "description": "Inspect JSON and XML in an interactive grid.",
   "main": "index.html",
+  "homepage": "https://www.jsongrid.dev/",
+  "repository": "github:dante-e/grid",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "benchmark": "node benchmarks/grid.mjs",
     "coverage": "vitest run --coverage"
   },
   "devDependencies": {

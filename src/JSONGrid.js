@@ -225,7 +225,7 @@ export class JSONGrid {
       const pathDisplay = document.getElementById('json-path-display');
       if (state.lockedCell === info.td) {
         unlockPath();
-        if (pathDisplay) pathDisplay.textContent = 'Hover over a value to see its path';
+        if (pathDisplay) pathDisplay.textContent = this.path.length ? toJSONPath(this.path) : 'Hover over a value to see its path';
       } else {
         lockPath(info.td);
         if (pathDisplay) pathDisplay.textContent = info.path;
@@ -237,7 +237,7 @@ export class JSONGrid {
       const span = target && typeof target.closest === 'function'
         ? target.closest('[data-json-path]')
         : null;
-      if (!span || span.getAttribute('data-row-index') === 'true') return;
+      if (!span?.hasAttribute('contenteditable')) return;
       _originalTexts.set(span, span.textContent ?? '');
       const range = document.createRange();
       range.selectNodeContents(span);
@@ -253,7 +253,7 @@ export class JSONGrid {
       const span = target && typeof target.closest === 'function'
         ? target.closest('[data-json-path]')
         : null;
-      if (!span || span.getAttribute('data-row-index') === 'true') return;
+      if (!span?.hasAttribute('contenteditable')) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         span.blur();
@@ -269,9 +269,10 @@ export class JSONGrid {
       const span = target && typeof target.closest === 'function'
         ? target.closest('[data-json-path]')
         : null;
-      if (!span || span.getAttribute('data-row-index') === 'true') return;
+      if (!span?.hasAttribute('contenteditable')) return;
       const originalText = _originalTexts.get(span) ?? '';
-      const raw = (span.textContent ?? '').trim();
+      const raw = span.textContent ?? '';
+      if (span.contentEditable === 'plaintext-only') span.removeAttribute('contenteditable');
       if (raw === originalText) return;
       const segments = JSON.parse(span.getAttribute('data-json-segments') ?? '[]');
       const hint = span.getAttribute('data-value-type') ?? 'string';
@@ -282,7 +283,7 @@ export class JSONGrid {
       span.textContent = parsed === null ? 'null' : String(parsed);
       _originalTexts.set(span, span.textContent ?? '');
 
-      if (this.onDataChange && state.currentData !== null) {
+      if (this.onDataChange) {
         const updated = JSONGrid.setValueAtPath(state.currentData, segments, parsed);
         this.onDataChange(updated);
       }
@@ -306,20 +307,28 @@ export class JSONGrid {
   static setValueAtPath(root, segments, value) {
     if (!segments || segments.length === 0) return value;
 
-    const clone = structuredClone(root);
+    // Reuse untouched subtrees. Cloning the full response for one cell
+    // can double peak memory on large orders.
+    const copy = value => Array.isArray(value) ? value.slice() : { ...value };
+    let source = root;
+    const clone = copy(root);
     let cursor = clone;
-    for (let i = 0; i < segments.length - 1; i++) {
-      if (cursor == null) return root;
-      cursor = cursor[segments[i]];
+    for (let i = 0; i < segments.length; i++) {
+      const key = segments[i];
+      if (source == null || !Object.hasOwn(source, key)) return root;
+      if (i === segments.length - 1) cursor[key] = value;
+      else {
+        source = source[key];
+        cursor = cursor[key] = copy(source);
+      }
     }
-    if (cursor != null) cursor[segments[segments.length - 1]] = value;
     return clone;
   }
 
   // ─── Public render ───────────────────────────────────────────────────────────
 
   render() {
-    if (!this.container || this.data == null) return;
+    if (!this.container) return;
     this.container.innerHTML = '';
     const dom = this.generateDOM();
     this.container.appendChild(dom);

@@ -6,3 +6,6 @@ test-results/
 
 .DS_Store
 *.log
+
+# Local design prototypes
+/concepts/

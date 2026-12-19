@@ -1,6 +1,10 @@
 import { createXMLBuilder } from './xml.js';
 
 // ─── JSON ──────────────────────────────────────────────────────────────────────
+export function downloadSource(text) {
+  _trigger(text, 'data.json', 'application/json');
+}
+
 export function downloadJSON(data) {
   _trigger(JSON.stringify(data, null, 2), 'data.json', 'application/json');
 }
@@ -34,13 +38,13 @@ export function _toCSV(data) {
 }
 
 function _extractHeaders(arr) {
-  const keys = [];
+  const keys = new Set();
   arr.forEach((item) => {
     if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
-      Object.keys(item).forEach((k) => { if (!keys.includes(k)) keys.push(k); });
+      Object.keys(item).forEach(k => keys.add(k));
     }
   });
-  return keys;
+  return [...keys];
 }
 
 function _esc(value) {
