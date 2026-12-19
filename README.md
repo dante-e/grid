@@ -24,3 +24,7 @@ Your browser processes the document locally. **Copy share link** includes the fu
 ## Credits
 
 [dante e.](https://github.com/dante-e) developed JSON Grid from [Igor Araujo’s json-grid](https://github.com/araujoigor/json-grid).
+
+## License
+
+JSON Grid is distributed under the [MIT License](LICENSE).
