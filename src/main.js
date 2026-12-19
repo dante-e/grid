@@ -163,7 +163,9 @@ function _renderDOM(data) {
       saveSession(json, _focusPath);
       if (!byId('schema-panel').classList.contains('hidden')) refreshSchemaPanel();
       if (searchInput.value) runSearch();
+      else inspector.draw();
     });
+    inspector.beforeCommit = materializeForEdit;
     inspector.remote = remote;
     inspector.draw();
   }
@@ -910,7 +912,6 @@ container.addEventListener('scroll', () => { actions.hidden = true; });
 
 function edit(el) {
   if (!el || !inspector || state.inputFormat === 'xml') return;
-  materializeForEdit();
   el.blur();
   el.contentEditable = 'plaintext-only';
   el.focus();
