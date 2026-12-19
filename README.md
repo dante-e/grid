@@ -13,6 +13,7 @@ A fast, browser-based tool for visualising, editing and comparing JSON and XML a
 - **Subtree focus:** isolate a nested object or array, navigate back with breadcrumbs, and share or export that view
 - **Inline editing:** click any value in the grid to edit it in place
 - **Diff / compare:** side-by-side diff with added / removed / modified highlights and jump-to-change navigation
+- **Schema inference:** open the schema sidebar to inspect inferred types and nullability, and copy the JSON Schema draft-07 output
 - **Full-text search:** highlights matches across the grid with ↑ ↓ navigation
 - **Export:** download as JSON, CSV, or XML, or copy to clipboard
 - **Share:** one click copies a compressed URL that restores the full grid
@@ -50,6 +51,11 @@ A fast, browser-based tool for visualising, editing and comparing JSON and XML a
 - Click **run diff** or press `Ctrl+Enter`
 - Changed nodes are highlighted and expanded automatically
 - Use `↑` / `↓` in the legend bar to jump between changes
+
+#### Schema
+- Render a grid, then click **schema** to open the sidebar
+- Inspect the inferred type and nullability of each field in the table
+- Click **copy schema** to copy the inferred JSON Schema (draft-07) to clipboard
 
 #### Export
 - Click **export** and choose JSON, CSV, XML, or Copy to clipboard
