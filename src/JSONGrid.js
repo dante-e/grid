@@ -115,7 +115,7 @@ export class JSONGrid {
   // ─── Leaf nodes ──────────────────────────────────────────────────────────────
 
   generateLeafDOM(path, value = this.data, { editable = true } = {}) {
-    const typeClass = value === null ? 'null' : typeof value;
+    const typeClass = value === null ? 'null' : typeof value === 'bigint' ? 'number' : typeof value;
     const span = DOMHelper.createElement('span', typeClass, 'value');
     span.textContent = value === null ? 'null' : String(value);
     span.setAttribute('data-json-path', toJSONPath(path));
@@ -277,7 +277,7 @@ export class JSONGrid {
       const segments = JSON.parse(span.getAttribute('data-json-segments') ?? '[]');
       const hint = span.getAttribute('data-value-type') ?? 'string';
       const parsed = JSONGrid.parseTypedValue(raw, hint);
-      const newType = parsed === null ? 'null' : typeof parsed;
+      const newType = parsed === null ? 'null' : typeof parsed === 'bigint' ? 'number' : typeof parsed;
       span.className = `value ${newType} editable`;
       span.setAttribute('data-value-type', newType);
       span.textContent = parsed === null ? 'null' : String(parsed);
@@ -297,6 +297,9 @@ export class JSONGrid {
     if (raw === 'true') return true;
     if (raw === 'false') return false;
     if (hint === 'string' && /^0\d+/.test(raw)) return raw;
+    if (/^-?\d{16,}$/.test(raw) && !Number.isSafeInteger(Number(raw))) {
+      return JSON.rawJSON ? BigInt(raw) : raw;
+    }
     if (hint === 'number') {
       return raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
     }

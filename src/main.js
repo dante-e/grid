@@ -1,3 +1,4 @@
+import { parseJSON, stringifyJSON } from './json.js';
 import { DocumentWorker, WORKER_THRESHOLD } from './large.js';
 import { JSONGrid } from './JSONGrid.js';
 import { DOMHelper } from './DOMHelper.js';
@@ -105,7 +106,7 @@ function cancelLoad() {
 
 // Full-document tools must never serialize a sparse page.
 function completeData() {
-  return remote ? JSON.parse(raw) : state.currentData;
+  return remote ? parseJSON(raw) : state.currentData;
 }
 
 function materializeForEdit() {
@@ -157,7 +158,7 @@ function _renderDOM(data) {
     inspector = new Inspector(data, container, _focusPath, updated => {
       setCurrentData(updated);
       inspector.data = _valueAtPath(_focusPath);
-      const json = JSON.stringify(updated, null, raw.length >= WORKER_THRESHOLD ? 0 : 2);
+      const json = stringifyJSON(updated, raw.length >= WORKER_THRESHOLD ? 0 : 2);
       _exitXMLMode();
       mainEditor.setValue(json);
       saveSession(json, _focusPath);
@@ -391,7 +392,7 @@ async function parseAndRender(text, label = 'Pasted', remember = true) {
       loading = new DocumentWorker();
       data = await loading.request({ text });
       if (ticket !== revision) return false;
-    } else data = xml ? _parseXML(text) : JSON.parse(text);
+    } else data = xml ? _parseXML(text) : parseJSON(text);
   } catch (error) {
     if (ticket !== revision) return false;
     cancelLoad();
@@ -464,7 +465,7 @@ document.getElementById('btn-format')?.addEventListener('click', () => {
     return;
   }
   try {
-    editor.setValue(JSON.stringify(JSON.parse(mainEditor.getValue()), null, 2));
+    editor.setValue(stringifyJSON(parseJSON(mainEditor.getValue()), 2));
   } catch {
     showToast('Cannot format: invalid JSON.', 'error');
   }
@@ -510,7 +511,7 @@ byId('btn-paste').onclick = async () => {
 };
 
 document.getElementById('btn-unlock-xml')?.addEventListener('click', () => {
-  const json = JSON.stringify(state.currentData, null, 2);
+  const json = stringifyJSON(state.currentData, 2);
   _exitXMLMode();
   mainEditor.setValue(json);
   saveSession(json, _focusPath);
@@ -620,8 +621,8 @@ function runDiff() {
     // Auto-detect XML or JSON for each panel independently
     const leftIsXML  = looksLikeXML(leftStr);
     const rightIsXML = looksLikeXML(rightStr);
-    const left  = leftIsXML  ? _parseXML(leftStr)  : JSON.parse(leftStr);
-    const right = rightIsXML ? _parseXML(rightStr) : JSON.parse(rightStr);
+    const left  = leftIsXML  ? _parseXML(leftStr)  : parseJSON(leftStr);
+    const right = rightIsXML ? _parseXML(rightStr) : parseJSON(rightStr);
 
     // Keep each panel's syntax highlighting in sync with its content format
     diffLeftEditor.setLanguage?.(leftIsXML ? 'xml' : 'json');
@@ -901,7 +902,7 @@ container.addEventListener('contextmenu', e => {
     if (key === 'value') copy(value.textContent);
     if (key === 'path') copy(value.dataset.jsonPath);
     if (key === 'edit') edit(value);
-    if (key === 'record') copy(JSON.stringify(_valueAtPath(parent, completeData()), null, 2));
+    if (key === 'record') copy(stringifyJSON(_valueAtPath(parent, completeData()), 2));
     if (key === 'focus') _focus(parent);
   };
 });

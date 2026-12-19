@@ -11,6 +11,7 @@
 
 function _inferNode(value) {
   if (value === null || value === undefined) return { type: 'null' };
+  if (typeof value === 'bigint') return { type: 'integer' };
   if (Array.isArray(value)) return _inferArray(value);
   if (typeof value === 'object') return _inferObject(value);
   return { type: typeof value };
