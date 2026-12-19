@@ -1,9 +1,21 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMHelper } from '../../src/DOMHelper.js';
 import { JSONGrid } from '../../src/JSONGrid.js';
+import { state, resetPathState, setCurrentData } from '../../src/state.js';
 
 describe('JSONGrid', () => {
-  beforeEach(() => JSONGrid.resetInstanceCounter());
+  beforeEach(() => {
+    JSONGrid.resetInstanceCounter();
+    resetPathState();
+    setCurrentData(null);
+    document.getElementById('json-path-display')?.remove();
+  });
+
+  afterEach(() => {
+    resetPathState();
+    setCurrentData(null);
+    document.getElementById('json-path-display')?.remove();
+  });
 
   it('renders object and array values with canonical paths', () => {
     const container = document.createElement('div');
@@ -82,6 +94,101 @@ describe('JSONGrid', () => {
     expander.click();
     expect(target.classList.contains(DOMHelper.TABLE_SHRINKED_CLASSNAME)).toBe(false);
     expect(expander.querySelector('.expander-toggle').textContent).toBe('[-]');
+    container.remove();
+  });
+
+  it('updates and locks the path display through delegated listeners', () => {
+    const pathDisplay = document.createElement('div');
+    pathDisplay.id = 'json-path-display';
+    document.body.appendChild(pathDisplay);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    new JSONGrid({ a: 1, b: 'two' }, container).render();
+
+    const spanA = container.querySelector('[data-json-pointer="/a"]');
+    const tdA = spanA.closest('td');
+    const spanB = container.querySelector('[data-json-pointer="/b"]');
+    const tdB = spanB.closest('td');
+
+    tdA.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(tdA.classList.contains('cell-hover')).toBe(true);
+    expect(pathDisplay.textContent).toBe('x.a');
+
+    tdA.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    expect(tdA.classList.contains('cell-hover')).toBe(false);
+
+    tdA.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(state.lockedCell).toBe(tdA);
+    expect(state.pathLocked).toBe(true);
+    expect(tdA.classList.contains('cell-locked')).toBe(true);
+    expect(pathDisplay.textContent).toBe('x.a');
+
+    tdB.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(pathDisplay.textContent).toBe('x.a');
+
+    tdA.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(state.lockedCell).toBeNull();
+    expect(state.pathLocked).toBe(false);
+    expect(tdA.classList.contains('cell-locked')).toBe(false);
+    expect(pathDisplay.textContent).toBe('Hover over a value to see its path');
+
+    container.remove();
+    pathDisplay.remove();
+  });
+
+  it('does not duplicate onDataChange callbacks when re-rendering the same container', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const onDataChange = vi.fn();
+    setCurrentData({ a: 1 });
+
+    new JSONGrid({ a: 1 }, container, [], onDataChange).render();
+    new JSONGrid({ a: 1 }, container, [], onDataChange).render();
+
+    const span = container.querySelector('[data-json-pointer="/a"]');
+    span.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    span.textContent = '2';
+    span.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+
+    expect(onDataChange).toHaveBeenCalledTimes(1);
+    expect(onDataChange).toHaveBeenCalledWith({ a: 2 });
+    container.remove();
+  });
+
+  it('commits an inline edit on Enter', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const onDataChange = vi.fn();
+    setCurrentData({ a: 1 });
+    new JSONGrid({ a: 1 }, container, [], onDataChange).render();
+
+    const span = container.querySelector('[data-json-pointer="/a"]');
+    span.focus();
+    span.textContent = '42';
+    span.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(span.textContent).toBe('42');
+    expect(span.dataset.valueType).toBe('number');
+    expect(span.classList.contains('editable')).toBe(true);
+    expect(onDataChange).toHaveBeenCalledTimes(1);
+    expect(onDataChange).toHaveBeenCalledWith({ a: 42 });
+    container.remove();
+  });
+
+  it('reverts an inline edit on Escape', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const onDataChange = vi.fn();
+    setCurrentData({ a: 1 });
+    new JSONGrid({ a: 1 }, container, [], onDataChange).render();
+
+    const span = container.querySelector('[data-json-pointer="/a"]');
+    span.focus();
+    span.textContent = '99';
+    span.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(span.textContent).toBe('1');
+    expect(onDataChange).not.toHaveBeenCalled();
     container.remove();
   });
 });

@@ -51,25 +51,51 @@ const focusBreadcrumb = document.getElementById('focus-breadcrumb');
 // ─── MAIN EDITOR ──────────────────────────────────────────────────────────────
 
 let _focusPath = [];
+let _urlSaveTimer = null;
+
+function _cancelPendingURLSave() {
+  if (_urlSaveTimer !== null) {
+    clearTimeout(_urlSaveTimer);
+    _urlSaveTimer = null;
+  }
+}
+
+function _saveToURLNow(val, path) {
+  _cancelPendingURLSave();
+  saveToURL(val, path);
+}
+
+function _scheduleURLSave(val, path) {
+  _cancelPendingURLSave();
+  _urlSaveTimer = setTimeout(() => {
+    _urlSaveTimer = null;
+    saveToURL(val, path);
+  }, 300);
+}
+
+function _clearURL() {
+  _cancelPendingURLSave();
+  clearURL();
+}
 
 const mainEditor = new EditorWrapper(
   editorMount,
   loadFromURL() ?? SAMPLE,
   (val) => {
     if (val.trim()) {
-      saveToURL(val, _focusPath);
+      _scheduleURLSave(val, _focusPath);
       // Auto-switch language so the JSON linter doesn't fire on XML content.
-      if (looksLikeXML(val)) {
-        mainEditor.setLanguage('xml');
-        setInputFormat('xml');
-      } else {
+      const detected = looksLikeXML(val) ? 'xml' : 'json';
+      if (detected !== state.inputFormat) {
+        mainEditor.setLanguage(detected);
+        setInputFormat(detected);
+      }
+    } else {
+      _clearURL();
+      if (state.inputFormat !== 'json') {
         mainEditor.setLanguage('json');
         setInputFormat('json');
       }
-    } else {
-      clearURL();
-      mainEditor.setLanguage('json');
-      setInputFormat('json');
     }
   },
   state.theme,
@@ -108,7 +134,7 @@ function _renderDOM(data) {
     // XML source editor is read-only so we leave it unchanged.
     if (state.inputFormat === 'json') {
       mainEditor.setValue(JSON.stringify(updated, null, 2));
-      if (state.mode === 'normal') saveToURL(JSON.stringify(updated, null, 2), _focusPath);
+      if (state.mode === 'normal') _saveToURLNow(JSON.stringify(updated, null, 2), _focusPath);
     }
   });
   grid.render();
@@ -135,7 +161,7 @@ function _focus(path) {
   _focusPath = path;
   resetPathState();
   _renderDOM(value);
-  if (state.inputFormat === 'json') saveToURL(mainEditor.getValue(), _focusPath);
+  if (state.inputFormat === 'json') _saveToURLNow(mainEditor.getValue(), _focusPath);
   return true;
 }
 
@@ -361,7 +387,7 @@ document.getElementById('btn-clear')?.addEventListener('click', () => {
   container.innerHTML = '';
   _focusPath = [];
   _renderFocusBar();
-  clearURL();
+  _clearURL();
 });
 
 document.getElementById('btn-paste')?.addEventListener('click', async () => {
@@ -377,7 +403,7 @@ document.getElementById('btn-unlock-xml')?.addEventListener('click', () => {
   const json = JSON.stringify(state.currentData, null, 2);
   _exitXMLMode();
   mainEditor.setValue(json);
-  saveToURL(json, _focusPath);
+  _saveToURLNow(json, _focusPath);
 });
 
 // Share
