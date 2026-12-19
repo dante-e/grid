@@ -7,7 +7,8 @@ import { downloadJSON, downloadCSV, copyJSONToClipboard, downloadXML } from './e
 import { computePathChanges, buildDiffDisplayData, applyDiffToGrid, clearDiffHighlights } from './diff.js';
 import { inferSchema, summarizeSchema } from './schema.js';
 import { highlightTextNodes, removeHighlights } from './search.js';
-import { XMLParser, XMLBuilder } from 'fast-xml-parser';
+import { XMLParser } from 'fast-xml-parser';
+import { createXMLBuilder } from './xml.js';
 
 // ─── SAMPLE ───────────────────────────────────────────────────────────────────
 
@@ -270,14 +271,7 @@ const _xmlParser = new XMLParser({
 });
 
 /** Shared XMLBuilder instance (used for formatting and XML export). */
-const _xmlBuilder = new XMLBuilder({
-  ignoreAttributes: false,
-  attributeNamePrefix: '@_',
-  textNodeName: '#text',
-  format: true,
-  indentBy: '  ',
-  suppressEmptyNode: true,
-});
+const _xmlBuilder = createXMLBuilder();
 
 /** Parse an XML string into a plain JS object tree. */
 function _parseXML(xmlStr) {
@@ -294,6 +288,7 @@ function _enterXMLMode(rawXml) {
   setInputFormat('xml');
   setRawOriginal(rawXml);
   mainEditor.setLanguage('xml');
+  mainEditor.setReadOnly(true);
   xmlBadge?.classList.remove('hidden');
 }
 
@@ -302,6 +297,7 @@ function _exitXMLMode() {
   setInputFormat('json');
   setRawOriginal(null);
   mainEditor.setLanguage('json');
+  mainEditor.setReadOnly(false);
   xmlBadge?.classList.add('hidden');
 }
 
@@ -501,12 +497,14 @@ function runDiff() {
     const rightStr = diffRightEditor.getValue();
 
     // Auto-detect XML or JSON for each panel independently
-    const left  = looksLikeXML(leftStr)  ? _parseXML(leftStr)  : JSON.parse(leftStr);
-    const right = looksLikeXML(rightStr) ? _parseXML(rightStr) : JSON.parse(rightStr);
+    const leftIsXML  = looksLikeXML(leftStr);
+    const rightIsXML = looksLikeXML(rightStr);
+    const left  = leftIsXML  ? _parseXML(leftStr)  : JSON.parse(leftStr);
+    const right = rightIsXML ? _parseXML(rightStr) : JSON.parse(rightStr);
 
-    // If both panels changed language, update editor syntax highlights
-    if (looksLikeXML(leftStr)  && diffLeftEditor.setLanguage)  diffLeftEditor.setLanguage('xml');
-    if (looksLikeXML(rightStr) && diffRightEditor.setLanguage) diffRightEditor.setLanguage('xml');
+    // Keep each panel's syntax highlighting in sync with its content format
+    diffLeftEditor.setLanguage?.(leftIsXML ? 'xml' : 'json');
+    diffRightEditor.setLanguage?.(rightIsXML ? 'xml' : 'json');
 
     const changes = computePathChanges(left, right);
     setCurrentData(right);
