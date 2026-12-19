@@ -284,6 +284,7 @@ export class JSONGrid {
       _originalTexts.set(span, span.textContent ?? '');
 
       if (this.onDataChange) {
+        this.beforeCommit?.();
         const updated = JSONGrid.setValueAtPath(state.currentData, segments, parsed);
         this.onDataChange(updated);
       }
