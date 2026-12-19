@@ -10,7 +10,7 @@ export function downloadCSV(data) {
   _trigger(_toCSV(data), 'data.csv', 'text/csv;charset=utf-8;');
 }
 
-function _toCSV(data) {
+export function _toCSV(data) {
   // Array of objects → proper table
   if (Array.isArray(data) && data.length > 0 && typeof data[0] === 'object' && data[0] !== null) {
     const headers = _extractHeaders(data);
