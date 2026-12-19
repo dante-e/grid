@@ -169,6 +169,7 @@ export class JSONGrid {
         isObject,
         this.path,
       );
+      expander.dataset.jsonPointer = toJSONPointer(this.path);
       wrapper.insertBefore(expander, table);
     }
 

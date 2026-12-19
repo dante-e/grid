@@ -96,8 +96,19 @@ function _isObj(v) {
 
 export function applyDiffToGrid(container, changes) {
   clearDiffHighlights(container);
+  if (changes.modified.has('') && !container.querySelector('[data-json-pointer=""]')) {
+    const root = document.createElement('span');
+    root.dataset.jsonPointer = '';
+    root.dataset.diffRoot = '';
+    root.textContent = 'root';
+    container.prepend(root);
+  }
+  // Array indices stand in for records only when there is no separate value target.
+  const targets = new Set(Array.from(container.querySelectorAll('[data-json-pointer]:not([data-row-index])'),
+    element => element.dataset.jsonPointer));
   container.querySelectorAll('[data-json-pointer]').forEach((span) => {
     const path = span.getAttribute('data-json-pointer');
+    if (span.hasAttribute('data-row-index') && targets.has(path)) return;
     let cls = null;
     if      (changes.added.has(path))    cls = 'diff-added';
     else if (changes.removed.has(path))  cls = 'diff-removed';
@@ -118,6 +129,7 @@ export function applyDiffToGrid(container, changes) {
 }
 
 export function clearDiffHighlights(container) {
+  container.querySelector('[data-diff-root]')?.remove();
   container
     .querySelectorAll('.diff-added, .diff-removed, .diff-modified')
     .forEach((el) => {
