@@ -1,5 +1,6 @@
 import { parseJSON, stringifyJSON } from './json.js';
 import { DocumentWorker, WORKER_THRESHOLD } from './large.js';
+import { documentTabs } from './tabs.js';
 import { JSONGrid } from './JSONGrid.js';
 import { DOMHelper } from './DOMHelper.js';
 import { lockPath, state, setCurrentData, setMode, setTheme, resetPathState, setInputFormat, setRawOriginal } from './state.js';
@@ -420,6 +421,7 @@ async function parseAndRender(text, label = 'Pasted', remember = true) {
   hasData = true;
   title = label;
   byId('filename').textContent = label;
+  renameTab(label);
   renderGrid(data);
   if (pendingQuery) {
     searchInput.value = pendingQuery;
@@ -473,12 +475,18 @@ document.getElementById('btn-format')?.addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-clear')?.addEventListener('click', () => {
+byId('btn-clear').onclick = () => clearDocument(true);
+
+function clearDocument(remember) {
   cancelLoad();
   remote?.close();
   remote = null;
   if (state.mode === 'diff') exitDiff(false);
-  if (hasData) previous = { raw, title };
+  if (remember && hasData) previous = { raw, title };
+  if (remember) {
+    title = 'Untitled';
+    renameTab(title);
+  }
   byId('undo').hidden = !previous;
   hasData = false;
   setCurrentData(null);
@@ -498,11 +506,43 @@ document.getElementById('btn-clear')?.addEventListener('click', () => {
   _focusPath = [];
   _renderFocusBar();
   clearSession();
-});
+}
+
+function snapshotDocument() {
+  return {
+    raw, title, previous, path: _focusPath, draft: mainEditor.getValue(),
+    open: editorPanel.classList.contains('shown'),
+  };
+}
+
+async function restoreTab(tab) {
+  showSource(false);
+  clearDocument(false);
+  previous = tab.previous ?? null;
+  byId('undo').hidden = !previous;
+  title = tab.title;
+  if (tab.raw) {
+    if (!await parseAndRender(tab.raw, title, false)) return;
+    if (tab.path.length && !await _focus(tab.path)) return;
+    saveSession(raw, _focusPath);
+  }
+  const ticket = revision;
+  if (tab.open || tab.draft !== tab.raw) {
+    await showSource(true);
+    if (ticket !== revision) return;
+    editor?.setValue(tab.draft);
+    if (!tab.open) showSource(false);
+  }
+}
+
+const renameTab = documentTabs(byId('documents'), byId('new-document'), snapshotDocument, restoreTab);
+
 
 byId('btn-paste').onclick = async () => {
+  const ticket = revision;
   let text;
   try { text = await navigator.clipboard.readText(); } catch { /* Keyboard fallback below. */ }
+  if (ticket !== revision) return;
   if (text) parseAndRender(text);
   else {
     byId('input-error').textContent = '';

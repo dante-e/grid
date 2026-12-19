@@ -39,6 +39,7 @@
     <header class="top">
       <h1 class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v18h5M16 3h5v18h-5M8 8h8M8 12h8M8 16h8"/></svg>JSON Grid</h1>
       <span id="filename"></span>
+      <button id="new-document" aria-label="New document" title="New document">+</button>
       <div class="spacer"></div>
       <button id="undo" hidden>Undo paste</button>
       <button id="source" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source</button>
@@ -61,6 +62,7 @@
       </nav>
     </header>
     <div id="drop-overlay" aria-hidden="true">Drop JSON or XML</div>
+    <nav id="documents" aria-label="Open documents" hidden></nav>
     <main class="app-layout">
 
       <div class="editor-panel" id="editor-panel">
