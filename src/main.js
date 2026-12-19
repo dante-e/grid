@@ -457,14 +457,14 @@ document.getElementById('btn-grid')?.addEventListener('click', () => {
 document.getElementById('btn-format')?.addEventListener('click', () => {
   if (state.inputFormat === 'xml') {
     try {
-      mainEditor.setValue(_formatXML(mainEditor.getValue()));
+      editor.setValue(_formatXML(mainEditor.getValue()));
     } catch {
       showToast('Cannot format \u2014 invalid XML.', 'error');
     }
     return;
   }
   try {
-    mainEditor.setValue(JSON.stringify(JSON.parse(mainEditor.getValue()), null, 2));
+    editor.setValue(JSON.stringify(JSON.parse(mainEditor.getValue()), null, 2));
   } catch {
     showToast('Cannot format: invalid JSON.', 'error');
   }
