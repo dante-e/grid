@@ -55,3 +55,13 @@ describe('diff display', () => {
     expect(modified.getAttribute('title')).toBe('Was: before');
   });
 });
+it('provides one navigation target for each changed container', () => {
+  for (const [left, right] of [[{price:42}, {price:{amount:42}}], [1, []], [[1], [[]]]]) {
+    const container = document.createElement('div');
+    JSONGrid.resetInstanceCounter();
+    new JSONGrid(buildDiffDisplayData(left, right), container).render();
+    applyDiffToGrid(container, computePathChanges(left, right));
+    expect(container.querySelectorAll('span.diff-modified')).toHaveLength(1);
+    expect(container.querySelector('span.diff-modified').title).toMatch(/^Was: /);
+  }
+});
