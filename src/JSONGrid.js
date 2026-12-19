@@ -47,7 +47,9 @@ export class JSONGrid {
       const elementPath = [...this.path, index];
 
       const firstTd = DOMHelper.createElement('td', 'number');
-      firstTd.appendChild(this.generateLeafDOM(elementPath, index));
+      const indexSpan = this.generateLeafDOM(elementPath, index);
+      indexSpan.setAttribute('data-row-index', 'true');
+      firstTd.appendChild(indexSpan);
       tr.appendChild(firstTd);
 
       if (obj !== null && typeof obj === 'object' && !Array.isArray(obj)) {
@@ -196,6 +198,9 @@ export class JSONGrid {
         });
       }
 
+      // Row index cells are display-only
+      if (span.getAttribute('data-row-index') === 'true') return;
+
       // Inline editing
       span.setAttribute('contenteditable', 'true');
       span.setAttribute('spellcheck', 'false');
@@ -242,14 +247,18 @@ export class JSONGrid {
     if (raw === 'null') return null;
     if (raw === 'true') return true;
     if (raw === 'false') return false;
-    if (hint === 'number' || (raw !== '' && !isNaN(Number(raw)))) return Number(raw);
+    if (hint === 'string' && /^0\d+/.test(raw)) return raw;
+    if (hint === 'number') {
+      return raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : raw;
+    }
+    if (raw !== '' && Number.isFinite(Number(raw))) return Number(raw);
     return raw;
   }
 
   static setValueAtPath(root, segments, value) {
     if (!segments || segments.length === 0) return value;
 
-    const clone = JSON.parse(JSON.stringify(root));
+    const clone = structuredClone(root);
     let cursor = clone;
     for (let i = 0; i < segments.length - 1; i++) {
       if (cursor == null) return root;
