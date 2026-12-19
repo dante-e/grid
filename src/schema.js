@@ -29,7 +29,13 @@ function _inferObject(obj) {
 
 function _inferArray(arr) {
   if (arr.length === 0) return { type: 'array', items: {} };
-  return { type: 'array', items: _mergeSchemas(arr.map(_inferNode)) };
+  // Bound temporary allocations when inferring schemas from large arrays.
+  if (arr.length <= 512) return { type: 'array', items: _mergeSchemas(arr.map(_inferNode)) };
+  const batches = [];
+  for (let i = 0; i < arr.length; i += 512) {
+    batches.push(_mergeSchemas(arr.slice(i, i + 512).map(_inferNode)));
+  }
+  return { type: 'array', items: _mergeSchemas(batches) };
 }
 
 /**
@@ -62,7 +68,7 @@ function _mergeSchemas(schemas) {
         propSchemas.length > 1 ? _mergeSchemas(propSchemas) : propSchemas[0] ?? { type: 'null' };
       if (nullable) propSchema = _addNull(propSchema);
       merged.properties[key] = propSchema;
-      if (!nullable) required.push(key);
+      if (!nullable && presentIn.every(s => s.required?.includes(key))) required.push(key);
     });
 
     if (required.length > 0) merged.required = required;

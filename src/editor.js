@@ -20,21 +20,21 @@ import { closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirro
 import { linter, lintGutter } from '@codemirror/lint';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 
-// ─── Dracula theme ────────────────────────────────────────────────────────────
-const draculaTheme = EditorView.theme(
+// ─── Graphite theme ────────────────────────────────────────────────────────────
+const graphiteTheme = EditorView.theme(
   {
-    '&':                     { backgroundColor: '#282a36', color: '#f8f8f2', height: '100%' },
+    '&':                     { backgroundColor: '#101011', color: '#f8f8f2', height: '100%' },
     '.cm-content':           { caretColor: '#f8f8f2' },
-    '.cm-scroller':          { fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', overflow: 'auto' },
-    '.cm-gutters':           { backgroundColor: '#21222c', borderRight: '1px solid #393c4e', color: '#6272a4' },
-    '.cm-activeLineGutter':  { backgroundColor: '#44475a55' },
-    '.cm-activeLine':        { backgroundColor: '#44475a22' },
+    '.cm-scroller':          { fontFamily: '"IBM Plex Mono", monospace', fontSize: '13px', overflow: 'auto' },
+    '.cm-gutters':           { backgroundColor: '#171719', borderRight: '1px solid #2d2d30', color: '#96969d' },
+    '.cm-activeLineGutter':  { backgroundColor: '#39393d55' },
+    '.cm-activeLine':        { backgroundColor: '#39393d22' },
     '.cm-selectionBackground, .cm-focused .cm-selectionBackground, ::selection':
-                             { backgroundColor: '#44475a !important' },
+                             { backgroundColor: '#39393d !important' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#f8f8f2' },
-    '.cm-matchingBracket':   { outline: '1px solid #f1fa8c44', color: 'inherit' },
+    '.cm-matchingBracket':   { outline: '1px solid #e7e2d544', color: 'inherit' },
     '.cm-lintRange-error':   { backgroundImage: 'none', borderBottom: '1px dashed #ff5555' },
-    '.cm-tooltip':           { backgroundColor: '#44475a', border: '1px solid #6272a4', color: '#f8f8f2' },
+    '.cm-tooltip':           { backgroundColor: '#39393d', border: '1px solid #96969d', color: '#f8f8f2' },
   },
   { dark: true },
 );
@@ -44,7 +44,7 @@ const lightTheme = EditorView.theme(
   {
     '&':                     { backgroundColor: '#f8f8f8', color: '#333', height: '100%' },
     '.cm-content':           { caretColor: '#333' },
-    '.cm-scroller':          { fontFamily: '"IBM Plex Mono", monospace', fontSize: '11px', overflow: 'auto' },
+    '.cm-scroller':          { fontFamily: '"IBM Plex Mono", monospace', fontSize: '13px', overflow: 'auto' },
     '.cm-gutters':           { backgroundColor: '#f0f0f0', borderRight: '1px solid #ddd', color: '#aaa' },
     '.cm-activeLineGutter':  { backgroundColor: '#e0e0e0' },
     '.cm-activeLine':        { backgroundColor: '#e8e8e822' },
@@ -54,18 +54,18 @@ const lightTheme = EditorView.theme(
   { dark: false },
 );
 
-// ─── Dracula syntax highlight style ─────────────────────────────────────────
-const draculaHighlight = HighlightStyle.define([
+// ─── Graphite syntax highlight style ─────────────────────────────────────────
+const graphiteHighlight = HighlightStyle.define([
   // JSON property keys ("key":)
-  { tag: tags.propertyName,           color: '#8be9fd' },
+  { tag: tags.propertyName,           color: '#aabbd1' },
   // String values
-  { tag: tags.string,                 color: '#f1fa8c' },
+  { tag: tags.string,                 color: '#e7e2d5' },
   // Numbers
-  { tag: tags.number,                 color: '#bd93f9' },
+  { tag: tags.number,                 color: '#c4cbd6' },
   // true / false
-  { tag: tags.bool,                   color: '#50fa7b' },
+  { tag: tags.bool,                   color: '#a1c9b6' },
   // null
-  { tag: tags.null,                   color: '#ff79c6' },
+  { tag: tags.null,                   color: '#c8a89e' },
   // Punctuation  {} [] : ,
   { tag: tags.punctuation,            color: '#f8f8f2' },
   { tag: tags.bracket,                color: '#f8f8f2' },
@@ -96,7 +96,7 @@ function buildExtensions(onChangeCb, theme = 'dark') {
     closeBrackets(),
     syntaxCompartment.of(
       theme === 'dark'
-        ? syntaxHighlighting(draculaHighlight)
+        ? syntaxHighlighting(graphiteHighlight)
         : syntaxHighlighting(defaultHighlightStyle, { fallback: true })
     ),
     languageCompartment.of(_jsonLanguageExtensions()),
@@ -109,7 +109,7 @@ function buildExtensions(onChangeCb, theme = 'dark') {
       ...completionKeymap,
       indentWithTab,
     ]),
-    themeCompartment.of(theme === 'dark' ? draculaTheme : lightTheme),
+    themeCompartment.of(theme === 'dark' ? graphiteTheme : lightTheme),
     ...(onChangeCb
       ? [EditorView.updateListener.of((u) => { if (u.docChanged) onChangeCb(u.state.doc.toString()); })]
       : []),
@@ -141,10 +141,10 @@ export class EditorWrapper {
   setTheme(isDark) {
     this._view.dispatch({
       effects: [
-        themeCompartment.reconfigure(isDark ? draculaTheme : lightTheme),
+        themeCompartment.reconfigure(isDark ? graphiteTheme : lightTheme),
         syntaxCompartment.reconfigure(
           isDark
-            ? syntaxHighlighting(draculaHighlight)
+            ? syntaxHighlighting(graphiteHighlight)
             : syntaxHighlighting(defaultHighlightStyle, { fallback: true })
         ),
       ],

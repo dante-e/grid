@@ -1,12 +1,13 @@
+import { DocumentWorker, WORKER_THRESHOLD } from './large.js';
 import { JSONGrid } from './JSONGrid.js';
 import { DOMHelper } from './DOMHelper.js';
-import { state, setCurrentData, setMode, setTheme, resetPathState, setInputFormat, setRawOriginal } from './state.js';
-import { EditorWrapper } from './editor.js';
-import { copyShareURL, saveToURL, loadFromURL, loadPathFromURL, clearURL } from './url.js';
-import { downloadJSON, downloadCSV, copyJSONToClipboard, downloadXML } from './export.js';
+import { lockPath, state, setCurrentData, setMode, setTheme, resetPathState, setInputFormat, setRawOriginal } from './state.js';
+import { Inspector, describe } from './inspect.js';
+import { copyShareURL, restoreDocument, saveSession, clearSession } from './url.js';
+import { downloadSource, downloadJSON, downloadCSV, copyJSONToClipboard, downloadXML } from './export.js';
 import { computePathChanges, buildDiffDisplayData, applyDiffToGrid, clearDiffHighlights } from './diff.js';
 import { inferSchema, summarizeSchema } from './schema.js';
-import { highlightTextNodes, removeHighlights } from './search.js';
+
 import { XMLParser } from 'fast-xml-parser';
 import { createXMLBuilder } from './xml.js';
 
@@ -51,55 +52,72 @@ const focusBreadcrumb = document.getElementById('focus-breadcrumb');
 // ─── MAIN EDITOR ──────────────────────────────────────────────────────────────
 
 let _focusPath = [];
-let _urlSaveTimer = null;
 
-function _cancelPendingURLSave() {
-  if (_urlSaveTimer !== null) {
-    clearTimeout(_urlSaveTimer);
-    _urlSaveTimer = null;
+const byId = id => document.getElementById(id);
+const source = byId('source');
+const tools = byId('tools');
+const manual = byId('manual');
+let inspector, editor, EditorWrapper, searchTimer;
+let raw = '';
+let previous = null;
+let title = 'Sample';
+let hasData = false;
+
+// Keep the editor and its parsing extensions off the initial grid path.
+const mainEditor = {
+  getValue: () => editor?.getValue() ?? raw,
+  setValue(value) {
+    raw = value;
+    if (!editorPanel.classList.contains('shown') && editor) {
+      editor.destroy();
+      editor = null;
+    }
+    editor?.setValue(value);
+  },
+  setLanguage(language) { editor?.setLanguage(language); },
+  setReadOnly(readOnly) { editor?.setReadOnly(readOnly); },
+  setTheme(dark) { editor?.setTheme(dark); },
+};
+
+async function showSource(open) {
+  source.setAttribute('aria-expanded', String(open));
+  editorPanel.classList.toggle('shown', open);
+  if (!open) return;
+  EditorWrapper ??= (await import('./editor.js')).EditorWrapper;
+  if (!editorPanel.classList.contains('shown')) return;
+  if (!editor) {
+    editor = new EditorWrapper(editorMount, raw, undefined, state.theme);
+    editor.setLanguage(state.inputFormat);
+    editor.setReadOnly(state.inputFormat === 'xml');
   }
 }
 
-function _saveToURLNow(val, path) {
-  _cancelPendingURLSave();
-  saveToURL(val, path);
+let remote = null;
+let loading = null;
+let revision = 0;
+
+function cancelLoad() {
+  revision++;
+  loading?.close();
+  loading = null;
+  container.removeAttribute('aria-busy');
 }
 
-function _scheduleURLSave(val, path) {
-  _cancelPendingURLSave();
-  _urlSaveTimer = setTimeout(() => {
-    _urlSaveTimer = null;
-    saveToURL(val, path);
-  }, 300);
+// Full-document tools must never serialize a sparse page.
+function completeData() {
+  return remote ? JSON.parse(raw) : state.currentData;
 }
 
-function _clearURL() {
-  _cancelPendingURLSave();
-  clearURL();
+function materializeForEdit() {
+  if (!remote) return;
+  const full = completeData();
+  remote.close();
+  remote = null;
+  inspector.remote = null;
+  inspector.generation++;
+  setCurrentData(full);
+  inspector.data = _valueAtPath(_focusPath);
 }
-
-const mainEditor = new EditorWrapper(
-  editorMount,
-  loadFromURL() ?? SAMPLE,
-  (val) => {
-    if (val.trim()) {
-      _scheduleURLSave(val, _focusPath);
-      // Auto-switch language so the JSON linter doesn't fire on XML content.
-      const detected = looksLikeXML(val) ? 'xml' : 'json';
-      if (detected !== state.inputFormat) {
-        mainEditor.setLanguage(detected);
-        setInputFormat(detected);
-      }
-    } else {
-      _clearURL();
-      if (state.inputFormat !== 'json') {
-        mainEditor.setLanguage('json');
-        setInputFormat('json');
-      }
-    }
-  },
-  state.theme,
-);
 
 let diffLeftEditor  = null;
 let diffRightEditor = null;
@@ -127,41 +145,62 @@ function renderGrid(data) {
  * DOM-only render: rebuilds the grid from `data` without touching state.currentData.
  */
 function _renderDOM(data) {
+  resetSearch();
+  byId('actions').hidden = true;
+  if (inspector) inspector.generation++;
   JSONGrid.resetInstanceCounter();
-  const grid = new JSONGrid(data, container, _focusPath, (updated) => {
-    setCurrentData(updated);
-    // Only sync editor + URL when the original source was JSON;
-    // XML source editor is read-only so we leave it unchanged.
-    if (state.inputFormat === 'json') {
-      mainEditor.setValue(JSON.stringify(updated, null, 2));
-      if (state.mode === 'normal') _saveToURLNow(JSON.stringify(updated, null, 2), _focusPath);
-    }
-  });
-  grid.render();
+  inspector = null;
+  if (state.mode === 'diff') {
+    new JSONGrid(data, container).render();
+    container.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+  } else {
+    inspector = new Inspector(data, container, _focusPath, updated => {
+      setCurrentData(updated);
+      inspector.data = _valueAtPath(_focusPath);
+      const json = JSON.stringify(updated, null, raw.length >= WORKER_THRESHOLD ? 0 : 2);
+      _exitXMLMode();
+      mainEditor.setValue(json);
+      saveSession(json, _focusPath);
+      if (!byId('schema-panel').classList.contains('hidden')) refreshSchemaPanel();
+      if (searchInput.value) runSearch();
+    });
+    inspector.remote = remote;
+    inspector.draw();
+  }
+  container.scrollTo(0, 0);
+  byId('summary').textContent = describe(data);
   _renderFocusBar();
-  if (pathDisplay) pathDisplay.textContent = 'Hover over a value to see its path';
   // Keep schema panel in sync if it's currently open.
   if (!document.getElementById('schema-panel')?.classList.contains('hidden')) {
     refreshSchemaPanel();
   }
 }
 
-function _valueAtPath(path) {
-  let value = state.currentData;
+function _valueAtPath(path, value = state.currentData) {
   for (const segment of path) {
-    if (value === null || typeof value !== 'object' || !(segment in value)) return undefined;
+    if (value === null || typeof value !== 'object' || !Object.hasOwn(value, segment)) return undefined;
     value = value[segment];
   }
   return value;
 }
 
-function _focus(path) {
-  const value = _valueAtPath(path);
+async function _focus(path) {
+  let value;
+  if (remote) {
+    const current = inspector;
+    const generation = ++current.generation;
+    try { value = await remote.request({path}); }
+    catch (error) {
+      if (error.name !== 'AbortError') showToast(error.message, 'error');
+      return false;
+    }
+    if (current !== inspector || generation !== current.generation) return false;
+  } else value = _valueAtPath(path);
   if (value === undefined) return false;
   _focusPath = path;
   resetPathState();
   _renderDOM(value);
-  if (state.inputFormat === 'json') _saveToURLNow(mainEditor.getValue(), _focusPath);
+  saveSession(raw, _focusPath);
   return true;
 }
 
@@ -202,10 +241,20 @@ focusBreadcrumb?.addEventListener('click', (event) => {
 // ─── SCHEMA ───────────────────────────────────────────────────────────────────
 
 /** Rebuild the schema table from state.currentData and cache the full schema. */
-function refreshSchemaPanel() {
+async function refreshSchemaPanel() {
   const panel = document.getElementById('schema-panel');
-  if (!panel || !state.currentData) return;
-  _fullSchema = inferSchema(state.currentData);
+  if (!panel || !hasData) return;
+  const target = remote;
+  _fullSchema = null;
+  panel.querySelector('tbody').replaceChildren();
+  try {
+    const schema = target ? await target.request({schema:true}) : inferSchema(state.currentData);
+    if (target !== remote) return;
+    _fullSchema = schema;
+  } catch (error) {
+    if (error.name !== 'AbortError') showToast('Could not infer schema.', 'error');
+    return;
+  }
   const rows = summarizeSchema(_fullSchema);
 
   const tbody = panel.querySelector('.schema-table tbody');
@@ -249,7 +298,7 @@ document.getElementById('btn-schema')?.addEventListener('click', () => {
   panel.classList.toggle('hidden');
   document.getElementById('btn-schema')?.classList.toggle('active', isHidden);
   if (isHidden) {
-    if (!state.currentData) {
+    if (!hasData) {
       showToast('Render a grid first to infer schema.', 'error');
       panel.classList.add('hidden');
       document.getElementById('btn-schema')?.classList.remove('active');
@@ -301,7 +350,7 @@ const _xmlBuilder = createXMLBuilder();
 
 /** Parse an XML string into a plain JS object tree. */
 function _parseXML(xmlStr) {
-  return _xmlParser.parse(xmlStr);
+  return _xmlParser.parse(xmlStr, true);
 }
 
 /** Pretty-print an XML string by round-tripping through the parser. */
@@ -327,24 +376,63 @@ function _exitXMLMode() {
   xmlBadge?.classList.add('hidden');
 }
 
-function parseAndRender(rawStr) {
-  if (!rawStr?.trim()) return;
+
+async function parseAndRender(text, label = 'Pasted', remember = true) {
+  cancelLoad();
+  const ticket = revision;
+  if (!text?.trim()) { showToast('Paste JSON or XML first.', 'error'); return false; }
+  const xml = looksLikeXML(text);
+  let data;
   try {
-    if (looksLikeXML(rawStr)) {
-      const data = _parseXML(rawStr);
-      _enterXMLMode(rawStr);
-      renderGrid(data);
-    } else {
-      _exitXMLMode();
-      renderGrid(JSON.parse(rawStr));
-    }
-  } catch (err) {
-    const isXml = looksLikeXML(rawStr);
-    showToast(`Invalid ${isXml ? 'XML' : 'JSON'}. Fix the syntax and try again.`, 'error');
+    if (!xml && text.length >= WORKER_THRESHOLD && typeof Worker !== 'undefined') {
+      container.setAttribute('aria-busy', 'true');
+      byId('summary').textContent = 'Reading JSON…';
+      resetSearch();
+      loading = new DocumentWorker();
+      data = await loading.request({ text });
+      if (ticket !== revision) return false;
+    } else data = xml ? _parseXML(text) : JSON.parse(text);
+  } catch (error) {
+    if (ticket !== revision) return false;
+    cancelLoad();
+    byId('summary').textContent = inspector ? describe(inspector.data) : '';
+    manual.showModal();
+    manual.querySelector('textarea').value = text;
+    manual.querySelector('textarea').focus();
+    byId('input-error').textContent = error.message;
+    return false;
   }
+  container.removeAttribute('aria-busy');
+  const pendingQuery = loading ? searchInput.value : '';
+  remote?.close();
+  remote = loading;
+  loading = null;
+  if (remember) showSource(false);
+  if (remember && hasData && raw !== text) previous = { raw, title };
+  byId('undo').hidden = !previous;
+  if (state.mode === 'diff') exitDiff(false);
+  if (xml) _enterXMLMode(text);
+  else _exitXMLMode();
+  mainEditor.setValue(text);
+  hasData = true;
+  title = label;
+  byId('filename').textContent = label;
+  renderGrid(data);
+  if (pendingQuery) {
+    searchInput.value = pendingQuery;
+    runSearch();
+  }
+  manual.close();
+  if (remember) saveSession(text, []);
+  return true;
 }
 
-// ─── TOAST ───────────────────────────────────────────────────────────────────
+async function undoPaste() {
+  if (!previous) return;
+  const saved = previous;
+  previous = null;
+  if (await parseAndRender(saved.raw, saved.title, false)) saveSession(raw, []);
+}
 
 function showToast(msg, type = 'info') {
   let toast = document.getElementById('app-toast');
@@ -353,6 +441,7 @@ function showToast(msg, type = 'info') {
     toast.id = 'app-toast';
     document.body.appendChild(toast);
   }
+  toast.setAttribute('role', 'status');
   toast.textContent = msg;
   toast.className = `toast show ${type}`;
   clearTimeout(toast._timer);
@@ -362,7 +451,7 @@ function showToast(msg, type = 'info') {
 // ─── TOOLBAR ─────────────────────────────────────────────────────────────────
 
 document.getElementById('btn-grid')?.addEventListener('click', () => {
-  parseAndRender(mainEditor.getValue());
+  parseAndRender(mainEditor.getValue(), 'Edited');
 });
 
 document.getElementById('btn-format')?.addEventListener('click', () => {
@@ -382,93 +471,86 @@ document.getElementById('btn-format')?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-clear')?.addEventListener('click', () => {
+  cancelLoad();
+  remote?.close();
+  remote = null;
+  if (state.mode === 'diff') exitDiff(false);
+  if (hasData) previous = { raw, title };
+  byId('undo').hidden = !previous;
+  hasData = false;
+  setCurrentData(null);
+  resetPathState();
+  resetSearch();
+  if (inspector) inspector.generation++;
+  inspector = null;
   _exitXMLMode();
   mainEditor.setValue('');
-  container.innerHTML = '';
+  container.textContent = 'Paste JSON or XML, or drop a file here.';
+  byId('summary').textContent = '';
+  byId('root-transpose')?.remove();
+  byId('filename').textContent = '';
+  byId('copy-value').hidden = true;
+  byId('schema-panel').classList.add('hidden');
+  pathDisplay.textContent = 'x';
   _focusPath = [];
   _renderFocusBar();
-  _clearURL();
+  clearSession();
 });
 
-document.getElementById('btn-paste')?.addEventListener('click', async () => {
-  try {
-    mainEditor.setValue(await navigator.clipboard.readText());
-  } catch {
-    showToast('Could not read clipboard.', 'error');
+byId('btn-paste').onclick = async () => {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { /* Keyboard fallback below. */ }
+  if (text) parseAndRender(text);
+  else {
+    byId('input-error').textContent = '';
+    manual.querySelector('textarea').value = '';
+    manual.showModal();
+    manual.querySelector('textarea').focus();
   }
-});
+};
 
-// "Edit as JSON": unlock XML read-only and convert source to JSON in editor
 document.getElementById('btn-unlock-xml')?.addEventListener('click', () => {
   const json = JSON.stringify(state.currentData, null, 2);
   _exitXMLMode();
   mainEditor.setValue(json);
-  _saveToURLNow(json, _focusPath);
+  saveSession(json, _focusPath);
 });
 
 // Share
 document.getElementById('btn-share')?.addEventListener('click', async () => {
   try {
-    await copyShareURL(mainEditor.getValue(), _focusPath);
-    flashBtn('btn-share', 'copied!');
+    if (!hasData) return showToast('Load a document first.');
+    if (raw.length > 100000) return showToast('Too large for a link. Export JSON instead.');
+    await copyShareURL(raw, _focusPath);
+    showToast('Link copied');
   } catch {
-    showToast('Could not copy share link.', 'error');
+    showToast('Link too large or clipboard unavailable. Export JSON instead.', 'error');
   }
 });
 
 // Export dropdown
-function closeExportMenu() {
-  exportMenu?.classList.remove('open');
-  document.getElementById('btn-export')?.setAttribute('aria-expanded', 'false');
-}
-
-document.getElementById('btn-export')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const isOpen = exportMenu.classList.contains('open');
-  if (isOpen) {
-    closeExportMenu();
-  } else {
-    const rect = e.currentTarget.getBoundingClientRect();
-    exportMenu.classList.add('open');
-    const menu = exportMenu.getBoundingClientRect();
-    const gap = 6;
-    let left = rect.right + gap;
-    let top = rect.top;
-
-    if (window.innerWidth <= 900) {
-      left = Math.min(rect.left, window.innerWidth - menu.width - 8);
-      top = rect.bottom + gap;
-      if (top + menu.height > window.innerHeight - 8) top = rect.top - menu.height - gap;
-    } else if (left + menu.width > window.innerWidth - 8) {
-      left = rect.left - menu.width - gap;
-    }
-
-    exportMenu.style.left = `${Math.max(8, left)}px`;
-    exportMenu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - menu.height - 8))}px`;
-  }
-  document.getElementById('btn-export').setAttribute(
-    'aria-expanded', exportMenu.classList.contains('open').toString()
-  );
-});
-
 exportMenu?.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-export]');
   if (!btn) return;
-  closeExportMenu();
-  if (!state.currentData) { showToast('Nothing to export. Render a grid first.', 'error'); return; }
-  const data = _valueAtPath(_focusPath);
+
+  if (!hasData) { showToast('Nothing to export. Render a grid first.', 'error'); return; }
   const fmt = btn.dataset.export;
+  if (remote && !_focusPath.length) {
+    if (fmt === 'json') return downloadSource(raw);
+    if (fmt === 'clipboard') return copy(raw);
+  }
+  const data = _valueAtPath(_focusPath, completeData());
   if (fmt === 'json')      downloadJSON(data);
   if (fmt === 'csv')       downloadCSV(data);
   if (fmt === 'xml')       downloadXML(data);
   if (fmt === 'clipboard') {
     copyJSONToClipboard(data)
-      .then(() => flashBtn('btn-export', 'copied!'))
+      .then(() => showToast('JSON copied'))
       .catch(() => showToast('Clipboard unavailable.', 'error'));
   }
 });
 
-document.addEventListener('click', closeExportMenu);
+
 
 // ─── DIFF MODE ───────────────────────────────────────────────────────────────
 
@@ -476,14 +558,22 @@ document.getElementById('btn-diff')?.addEventListener('click', () => {
   state.mode === 'normal' ? enterDiff() : exitDiff();
 });
 
-function enterDiff() {
+async function enterDiff() {
+  await showSource(true);
+  if (state.mode === 'diff') return;
+  document.body.classList.add('diff-mode');
+  if (inspector) inspector.generation++;
+  inspector = null;
+  byId('leave-diff').hidden = false;
+  byId('schema-panel').classList.add('hidden');
+  resetSearch();
   _focusPath = [];
   _renderFocusBar();
   setMode('diff');
   editorSingle.classList.add('hidden');
   editorDual.classList.remove('hidden');
   const btnDiff = document.getElementById('btn-diff');
-  btnDiff.textContent = 'exit diff';
+  btnDiff.textContent = 'Exit diff';
   btnDiff.classList.add('active');
   const cur = mainEditor.getValue();
   const lang = state.inputFormat;
@@ -497,12 +587,15 @@ function enterDiff() {
   document.getElementById('btn-run-diff')?.addEventListener('click', _runDiffBound);
 }
 
-function exitDiff() {
+function exitDiff(restore = true) {
+  document.body.classList.remove('diff-mode');
+  byId('leave-diff').hidden = true;
+  showSource(false);
   setMode('normal');
   editorSingle.classList.remove('hidden');
   editorDual.classList.add('hidden');
   const btnDiff = document.getElementById('btn-diff');
-  btnDiff.textContent = 'diff';
+  btnDiff.textContent = 'Compare documents';
   btnDiff.classList.remove('active');
   diffLeftEditor?.destroy();  diffLeftEditor  = null;
   diffRightEditor?.destroy(); diffRightEditor = null;
@@ -514,6 +607,8 @@ function exitDiff() {
   document.getElementById('diff-legend')?.remove();
   _diffMatchEls = [];
   _diffIdx = -1;
+  if (restore && hasData) parseAndRender(raw, title, false);
+  else container.replaceChildren();
 }
 
 function runDiff() {
@@ -614,7 +709,7 @@ function applyTheme(theme) {
   mainEditor.setTheme(theme === 'dark');
   diffLeftEditor?.setTheme(theme === 'dark');
   diffRightEditor?.setTheme(theme === 'dark');
-  if (btnTheme) btnTheme.textContent = theme === 'dark' ? 'light' : 'dark';
+  if (btnTheme) btnTheme.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
 }
 
 btnTheme?.addEventListener('click', () => {
@@ -623,117 +718,51 @@ btnTheme?.addEventListener('click', () => {
 
 // ─── PATH PANEL ──────────────────────────────────────────────────────────────
 
-document.getElementById('copy-path-button')?.addEventListener('click', () => {
-  const text = pathDisplay?.textContent ?? '';
-  if (!text || text === 'Hover over a value to see its path') return;
-  navigator.clipboard.writeText(text).then(() => flashBtn('copy-path-button', 'copied!'));
-});
 
-// ─── SEARCH ──────────────────────────────────────────────────────────────────
-
-let _matchEls = [];
-let _matchIdx = -1;
-
-searchClear?.addEventListener('click', () => {
+function resetSearch() {
+  clearTimeout(searchTimer);
   searchInput.value = '';
-  _clearSearch();
-  searchClear.classList.remove('visible');
-});
-
-searchInput?.addEventListener('input', _debounce(_search, 300));
-searchInput?.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { searchInput.value = ''; _clearSearch(); searchClear?.classList.remove('visible'); }
-  if (e.key === 'Enter')  { e.preventDefault(); e.shiftKey ? _prevMatch() : _nextMatch(); }
-});
-
-document.getElementById('search-prev')?.addEventListener('click', _prevMatch);
-document.getElementById('search-next')?.addEventListener('click', _nextMatch);
-
-function _search() {
-  _clearSearch();
-  const query = searchInput.value.trim();
-  searchClear?.classList.toggle('visible', query.length > 0);
-  if (!query) return;
-
-  // Highlight all matches and expand their ancestors.
-  // Only target leaf nodes (value spans, header cells, row-name cells) to
-  // avoid double-processing the same text through nested table recursion.
-  container.querySelectorAll('span[data-json-path], th, td.rowName').forEach((el) => {
-    if (highlightTextNodes(el, query)) _expandAncestors(el);
-  });
-
-  // Hide data rows that contain no match (header rows are kept)
-  container.querySelectorAll('tr').forEach((tr) => {
-    if (tr.querySelector('td') && !tr.querySelector('mark.highlight')) {
-      tr.classList.add('search-hidden');
-    }
-  });
-
-  // Build navigation list and jump to first match
-  _matchEls = [...container.querySelectorAll('mark.highlight')];
-  _matchIdx = _matchEls.length > 0 ? 0 : -1;
-  _goToMatch();
-  _updateCounter();
-  const hasMatches = _matchEls.length > 0;
-  document.getElementById('search-prev')?.classList.toggle('visible', hasMatches);
-  document.getElementById('search-next')?.classList.toggle('visible', hasMatches);
+  searchCount.textContent = '';
+  for (const id of ['search-clear', 'search-prev', 'search-next', 'filter']) byId(id).hidden = true;
 }
-
-function _clearSearch() {
-  removeHighlights(container);
-  _showAllRows();
-  _shrinkAll();
-  _matchEls = [];
-  _matchIdx = -1;
-  if (searchCount) searchCount.textContent = '';
-  document.getElementById('search-prev')?.classList.remove('visible');
-  document.getElementById('search-next')?.classList.remove('visible');
+async function runSearch() {
+  clearTimeout(searchTimer);
+  const q = searchInput.value;
+  if (loading) return;
+  searchClear.hidden = byId('filter').hidden = !q;
+  try {
+    if (remote && q) searchCount.textContent = 'Searching…';
+    await inspector?.search(q, byId('scope').value, byId('filter').ariaPressed === 'true');
+  } catch (error) {
+    if (error.name !== 'AbortError') showToast(error.message, 'error');
+  }
 }
-
-function _nextMatch() {
-  if (!_matchEls.length) return;
-  _matchIdx = (_matchIdx + 1) % _matchEls.length;
-  _goToMatch();
-  _updateCounter();
-}
-
-function _prevMatch() {
-  if (!_matchEls.length) return;
-  _matchIdx = (_matchIdx - 1 + _matchEls.length) % _matchEls.length;
-  _goToMatch();
-  _updateCounter();
-}
-
-function _goToMatch() {
-  container.querySelectorAll('mark.highlight-active')
-    .forEach((el) => el.classList.remove('highlight-active'));
-  if (_matchIdx < 0 || !_matchEls[_matchIdx]) return;
-  const el = _matchEls[_matchIdx];
-  el.classList.add('highlight-active');
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-function _updateCounter() {
-  if (!searchCount) return;
-  searchCount.textContent = _matchEls.length
-    ? `${_matchIdx + 1}/${_matchEls.length}`
-    : '0';
-}
-
-function _showAllRows() {
-  container.querySelectorAll('tr.search-hidden')
-    .forEach((tr) => tr.classList.remove('search-hidden'));
-}
-
-function _shrinkAll() {
-  container
-    .querySelectorAll(`.${DOMHelper.JSON_GRID_ELEMENT_CONTAINER_CLASSNAME} > .expander`)
-    .forEach((exp) => {
-      const tid = exp.getAttribute(DOMHelper.EXPANDER_TARGET_ATTRIBUTE);
-      const t = tid ? document.getElementById(tid) : null;
-      if (t && !t.classList.contains(DOMHelper.TABLE_SHRINKED_CLASSNAME)) exp.click();
-    });
-}
+searchInput.oninput = () => {
+  clearTimeout(searchTimer);
+  if (inspector) inspector.generation++;
+  searchTimer = setTimeout(runSearch, 40);
+};
+searchClear.onclick = () => { searchInput.value = ''; runSearch(); searchInput.focus(); };
+byId('scope').onchange = runSearch;
+byId('filter').onclick = e => {
+  e.currentTarget.ariaPressed = String(e.currentTarget.ariaPressed !== 'true');
+  runSearch();
+};
+byId('search-next').onclick = () => inspector?.jump(1);
+byId('search-prev').onclick = () => inspector?.jump(-1);
+searchInput.onkeydown = e => {
+  if (e.key === 'Enter') inspector?.jump(e.shiftKey ? -1 : 1);
+  if (e.key === 'Escape') { searchClear.click(); searchInput.blur(); }
+};
+for (const id of ['expand', 'collapse']) byId(id).onclick = () => {
+  if (!inspector) return;
+  inspector.expanded.clear();
+  inspector.columns.clear();
+  inspector.deep.clear();
+  inspector.mode = id === 'expand' ? 'all' : 'closed';
+  if (searchInput.value) searchClear.click();
+  else inspector.draw();
+};
 
 function _expandAncestors(el) {
   let p = el.parentElement;
@@ -754,19 +783,19 @@ function _expandAncestors(el) {
 
 let _dragCount = 0;
 
-editorPanel?.addEventListener('dragenter', (e) => {
+document.addEventListener('dragenter', (e) => {
   e.preventDefault();
   _dragCount++;
   dropOverlay?.classList.add('visible');
 });
 
-editorPanel?.addEventListener('dragleave', () => {
+document.addEventListener('dragleave', () => {
   if (--_dragCount <= 0) { _dragCount = 0; dropOverlay?.classList.remove('visible'); }
 });
 
-editorPanel?.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('dragover', (e) => e.preventDefault());
 
-editorPanel?.addEventListener('drop', (e) => {
+document.addEventListener('drop', (e) => {
   e.preventDefault();
   _dragCount = 0;
   dropOverlay?.classList.remove('visible');
@@ -777,21 +806,23 @@ editorPanel?.addEventListener('drop', (e) => {
   if (!isJSON && !isXML) {
     showToast('Drop a .json or .xml file.', 'error'); return;
   }
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    const content = ev.target?.result;
-    mainEditor.setValue(content);
-    parseAndRender(content);
-  };
-  reader.readAsText(file);
+  readFile(file);
 });
 
-// ─── HELPERS ─────────────────────────────────────────────────────────────────
-
-function _debounce(fn, delay) {
-  let t;
-  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+function readFile(file) {
+  cancelLoad();
+  const ticket = revision;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    if (ticket !== revision) return;
+    const content = ev.target?.result;
+    parseAndRender(content, file.name);
+  };
+  reader.onerror = () => showToast('Could not read file.', 'error');
+  reader.readAsText(file);
 }
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
 
 function flashBtn(id, label, dur = 1500) {
   const btn = document.getElementById(id);
@@ -801,23 +832,148 @@ function flashBtn(id, label, dur = 1500) {
   setTimeout(() => (btn.textContent = orig), dur);
 }
 
-// ─── INIT ─────────────────────────────────────────────────────────────────────
 
-applyTheme(state.theme);
+function menu(open) {
+  tools.hidden = !open;
+  byId('more').ariaExpanded = String(open);
+}
+byId('more').onclick = () => menu(tools.hidden);
+document.addEventListener('click', e => {
+  if (!e.target.closest('#more') && (!tools.contains(e.target) || e.target.closest('button'))) menu(false);
+});
+source.onclick = () => showSource(!editorPanel.classList.contains('shown'));
+byId('leave-diff').onclick = () => exitDiff();
+byId('open-file').onclick = () => byId('file').click();
+byId('file').onchange = e => {
+  if (e.target.files[0]) readFile(e.target.files[0]);
+  e.target.value = '';
+};
+byId('undo').onclick = undoPaste;
+byId('sample').onclick = () => parseAndRender(SAMPLE, 'Sample');
+byId('manual-apply').onclick = () => parseAndRender(manual.querySelector('textarea').value);
+const editing = target => target.closest('input, textarea, select, [contenteditable=true], [contenteditable=plaintext-only], .cm-editor');
+document.addEventListener('paste', e => {
+  if (state.mode !== 'normal' || manual.open) return;
+  const text = e.clipboardData?.getData('text/plain');
+  if (!text) return;
+  if (editing(e.target)) {
+    // Pasting a response while the search box has focus is a common workflow.
+    if (e.target !== searchInput || !/^(?:\{|\[|<[A-Za-z?])/.test(text.trimStart())) return;
+    searchInput.blur();
+  }
+  e.preventDefault();
+  parseAndRender(text);
+});
 
-// Ctrl+Enter (or Cmd+Enter on Mac) renders the grid in normal mode,
-// or runs the diff in diff mode, even while the editor has focus.
-document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    showToast('Copied');
+  } catch { showToast('Clipboard access unavailable.', 'error'); }
+}
+byId('copy-path-button').onclick = () => copy(pathDisplay.textContent);
+byId('copy-value').onclick = () => {
+  const span = state.lockedCell?.querySelector('[data-json-path]');
+  if (span) copy(span.textContent);
+};
+document.addEventListener('click', () => {
+  byId('copy-value').hidden = !state.pathLocked;
+});
+const actions = byId('actions');
+container.addEventListener('contextmenu', e => {
+  const value = e.target.closest('[data-json-path]');
+  if (!inspector || !value || value.isContentEditable) return;
+  e.preventDefault();
+  lockPath(value.closest('td'));
+  pathDisplay.textContent = value.dataset.jsonPath;
+  byId('copy-value').hidden = false;
+  const path = JSON.parse(value.dataset.jsonSegments);
+  const parent = path.slice(0, -1);
+  actions.querySelector('[data-action=edit]').hidden = state.inputFormat === 'xml';
+  actions.querySelector('[data-action=record]').hidden = !path.length;
+  actions.querySelector('[data-action=focus]').hidden = parent.length <= _focusPath.length;
+  actions.hidden = false;
+  actions.style.left = Math.max(4, Math.min(e.clientX, innerWidth - actions.offsetWidth - 6)) + 'px';
+  actions.style.top = Math.max(4, Math.min(e.clientY, innerHeight - actions.offsetHeight - 6)) + 'px';
+  actions.onclick = event => {
+    const key = event.target.closest('button')?.dataset.action;
+    actions.hidden = true;
+    if (key === 'value') copy(value.textContent);
+    if (key === 'path') copy(value.dataset.jsonPath);
+    if (key === 'edit') edit(value);
+    if (key === 'record') copy(JSON.stringify(_valueAtPath(parent, completeData()), null, 2));
+    if (key === 'focus') _focus(parent);
+  };
+});
+document.addEventListener('pointerdown', e => { if (!actions.contains(e.target)) actions.hidden = true; });
+container.addEventListener('scroll', () => { actions.hidden = true; });
+
+function edit(el) {
+  if (!el || !inspector || state.inputFormat === 'xml') return;
+  materializeForEdit();
+  el.blur();
+  el.contentEditable = 'plaintext-only';
+  el.focus();
+}
+container.addEventListener('dblclick', e => edit(e.target.closest('[data-json-path]')));
+
+
+document.addEventListener('keydown', e => {
+  if (manual.open) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key === 'Enter') {
     e.preventDefault();
-    if (state.mode === 'normal') parseAndRender(mainEditor.getValue());
-    else if (state.mode === 'diff') runDiff();
+    if (state.mode === 'diff') runDiff();
+    else if (editorPanel.classList.contains('shown')) byId('btn-grid').click();
+    return;
+  }
+  if (e.key === 'Escape') {
+    actions.hidden = true;
+    menu(false);
+    byId('btn-schema-close').click();
+  }
+  if (editing(e.target) || state.mode !== 'normal') return;
+  if (e.key === '/' && !mod) {
+    e.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  }
+  if (mod && e.key.toLowerCase() === 'z' && previous) {
+    e.preventDefault();
+    undoPaste();
+  }
+  if (mod && e.key.toLowerCase() === 'c' && state.pathLocked && !window.getSelection().toString()) {
+    e.preventDefault();
+    byId(e.shiftKey ? 'copy-path-button' : 'copy-value').click();
+  }
+  if (e.target.matches('[data-json-path]')) {
+    if (e.key === 'Enter') e.target.click();
+    if (e.key === 'F2') edit(e.target);
   }
 });
 
-const _urlRaw = loadFromURL();
-if (_urlRaw) {
-  parseAndRender(_urlRaw);
-  const path = loadPathFromURL();
-  if (path.length) _focus(path);
+applyTheme(state.theme);
+async function start() {
+  const ticket = revision;
+  const initial = await restoreDocument();
+  if (ticket !== revision) return;
+  if (initial && await parseAndRender(initial.text, 'Restored', false)) {
+    if (initial.path.length) await _focus(initial.path);
+    else if (location.hash) saveSession(initial.text, []);
+    return;
+  }
+  if (ticket !== revision && !manual.open) return;
+  parseAndRender(SAMPLE, 'Sample', false);
+  showSource(true);
 }
+start();
+
+// A full response pasted over the untouched example replaces it in one step.
+editorMount.addEventListener('paste', e => {
+  if (title !== 'Sample' || editor?.getValue() !== SAMPLE || window.getSelection().toString()) return;
+  const text = e.clipboardData?.getData('text/plain');
+  if (!text) return;
+  e.preventDefault();
+  e.stopPropagation();
+  editor.setValue(text);
+}, true);
