@@ -7,10 +7,10 @@ import { toJSONPointer } from './path.js';
  * @param {*} left
  * @param {*} right
  * @param {string} [path]
- * @returns {{ added: Set<string>, removed: Set<string>, modified: Set<string> }}
+ * @returns {{ added: Set<string>, removed: Set<string>, modified: Set<string>, before: Map<string, string> }}
  */
 export function computePathChanges(left, right, path = []) {
-  const changes = { added: new Set(), removed: new Set(), modified: new Set() };
+  const changes = { added: new Set(), removed: new Set(), modified: new Set(), before: new Map() };
   _diffValues(left, right, path, changes);
   return changes;
 }
@@ -64,8 +64,16 @@ function _diffValues(left, right, path, changes) {
 
   // Primitives or type mismatch
   if (JSON.stringify(left) !== JSON.stringify(right)) {
-    changes.modified.add(toJSONPointer(path));
+    const pointer = toJSONPointer(path);
+    changes.modified.add(pointer);
+    changes.before.set(pointer, _formatValue(left));
   }
+}
+
+function _formatValue(value) {
+  if (value === null) return 'null';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
 }
 
 function _markAdded(value, path, changes) {
@@ -96,6 +104,13 @@ export function applyDiffToGrid(container, changes) {
     else if (changes.modified.has(path)) cls = 'diff-modified';
     if (cls) {
       span.classList.add(cls);
+      if (cls === 'diff-modified') {
+        const before = changes.before?.get(path);
+        if (before !== undefined) {
+          span.setAttribute('data-diff-before', before);
+          span.setAttribute('title', `Was: ${before}`);
+        }
+      }
       const td = span.closest('td');
       if (td) td.classList.add(cls);
     }
@@ -105,5 +120,11 @@ export function applyDiffToGrid(container, changes) {
 export function clearDiffHighlights(container) {
   container
     .querySelectorAll('.diff-added, .diff-removed, .diff-modified')
-    .forEach((el) => el.classList.remove('diff-added', 'diff-removed', 'diff-modified'));
+    .forEach((el) => {
+      el.classList.remove('diff-added', 'diff-removed', 'diff-modified');
+      if (el.hasAttribute('data-diff-before')) {
+        el.removeAttribute('data-diff-before');
+        el.removeAttribute('title');
+      }
+    });
 }

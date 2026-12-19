@@ -1,4 +1,4 @@
-import { XMLBuilder } from 'fast-xml-parser';
+import { createXMLBuilder } from './xml.js';
 
 // ─── JSON ──────────────────────────────────────────────────────────────────────
 export function downloadJSON(data) {
@@ -58,14 +58,7 @@ function _str(v) {
 
 // ─── XML ───────────────────────────────────────────────────────────────────────
 export function downloadXML(data) {
-  const builder = new XMLBuilder({
-    ignoreAttributes: false,
-    attributeNamePrefix: '@_',
-    textNodeName: '#text',
-    format: true,
-    indentBy: '  ',
-    suppressEmptyNode: true,
-  });
+  const builder = createXMLBuilder();
   _trigger(builder.build(data), 'data.xml', 'application/xml');
 }
 
