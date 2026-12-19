@@ -1,3 +1,4 @@
+import { stringifyJSON } from './json.js';
 import { createXMLBuilder } from './xml.js';
 
 // ─── JSON ──────────────────────────────────────────────────────────────────────
@@ -6,7 +7,7 @@ export function downloadSource(text) {
 }
 
 export function downloadJSON(data) {
-  _trigger(JSON.stringify(data, null, 2), 'data.json', 'application/json');
+  _trigger(stringifyJSON(data, 2), 'data.json', 'application/json');
 }
 
 // ─── CSV ───────────────────────────────────────────────────────────────────────
@@ -56,7 +57,7 @@ function _esc(value) {
 
 function _str(v) {
   if (v === null || v === undefined) return 'null';
-  if (typeof v === 'object') return JSON.stringify(v);
+  if (typeof v === 'object') return stringifyJSON(v);
   return String(v);
 }
 
@@ -68,7 +69,7 @@ export function downloadXML(data) {
 
 // ─── Clipboard ────────────────────────────────────────────────────────────────
 export async function copyJSONToClipboard(data) {
-  await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+  await navigator.clipboard.writeText(stringifyJSON(data, 2));
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
