@@ -6,7 +6,7 @@ test('copy JSON preserves large integer IDs after a neighboring edit', async ({ 
   }));
   await page.goto('/');
   await page.locator('#editor-cm .cm-content').click();
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('{"id":9007199254740993,"qty":1}');
   await page.click('#btn-format');
   await page.click('#btn-grid');

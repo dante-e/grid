@@ -79,7 +79,7 @@ test('source edits apply to the grid, and selection preserves whitespace', async
   await expect(page.locator('#source')).toHaveAttribute('aria-expanded','true');
   const source = page.locator('#editor-cm .cm-content');
   await source.click();
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('{"items":[{"a.b":"  text  "}]}');
   await page.keyboard.press('Control+Enter');
   const value = page.locator('[data-json-pointer="/items/0/a.b"]');
@@ -108,7 +108,7 @@ test('diff changes are temporary and do not replace the source', async ({page}) 
   await page.locator('#more').click();
   await page.locator('#btn-diff').click();
   await page.locator('#editor-right .cm-content').click();
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('{"price":43}');
   await page.locator('#btn-run-diff').click();
   await expect(page.locator('#diff-legend')).toContainText('1 modified');
@@ -274,7 +274,7 @@ test('format keeps drafts private until Apply and preserves undo', async ({page}
     value: { writeText: async text => { window.link = text; } }
   }));
   await page.locator('#editor-cm .cm-content').click();
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText('{"draft":true}');
   await page.click('#btn-format');
   await page.click('#more');

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 async function draft(page, text) {
   await page.locator('#editor-cm .cm-content').click();
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText(text);
 }
 
