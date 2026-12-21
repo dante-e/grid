@@ -12,6 +12,7 @@ import { inferSchema, summarizeSchema } from './schema.js';
 
 import { XMLParser } from 'fast-xml-parser';
 import { createXMLBuilder } from './xml.js';
+import exampleOrders from '../docs/orders.json?raw';
 
 // ─── SAMPLE ───────────────────────────────────────────────────────────────────
 
@@ -996,6 +997,10 @@ document.addEventListener('keydown', e => {
 
 applyTheme(state.theme);
 async function start() {
+  // The README example must not replace a document saved in this tab.
+  if (location.hash === '#example') {
+    return parseAndRender(exampleOrders, 'orders.json', false);
+  }
   const ticket = revision;
   const initial = await restoreDocument();
   if (ticket !== revision) return;

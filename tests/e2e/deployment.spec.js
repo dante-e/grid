@@ -99,8 +99,14 @@ test('mobile diff mode gives both editors usable height', async ({ page }) => {
   expect(Math.min(...panes)).toBeGreaterThan(180);
 });
 
+async function findPaymentError(page) {
+  await expect(page.locator('#filename')).toHaveText('orders.json');
+  await page.locator('#search-input').fill('timeout');
+  await page.locator('#container mark').click();
+  await expect(page.locator('#json-path-display')).toHaveText('x[2].payment.result');
+}
 
-test('README example and site preview match the production build', async ({ page, request }) => {
+test('site preview and file import match the production build', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', {name:'JSON Grid', exact:true})).toBeVisible();
   for (const [selector, attribute, type] of [
@@ -113,8 +119,20 @@ test('README example and site preview match the production build', async ({ page
     expect(asset.headers()['content-type']).toContain(type);
   }
   await page.locator('#file').setInputFiles('docs/orders.json');
-  await expect(page.locator('#filename')).toHaveText('orders.json');
-  await page.locator('#search-input').fill('timeout');
-  await page.locator('#container mark').click();
-  await expect(page.locator('#json-path-display')).toHaveText('x[2].payment.result');
+  await findPaymentError(page);
+});
+
+test('README example opens the orders without replacing the saved document', async ({ page }) => {
+  const saved = JSON.stringify({ text: '{"previous":true}', path: [] });
+  await page.addInitScript(value => {
+    sessionStorage.setItem('json-grid:current', value);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.copied = text; } },
+    });
+  }, saved);
+  await page.goto('/#example');
+  await findPaymentError(page);
+  await page.getByRole('button', { name: 'Copy JSON path' }).click();
+  expect(await page.evaluate(() => window.copied)).toBe('x[2].payment.result');
+  expect(await page.evaluate(() => sessionStorage.getItem('json-grid:current'))).toBe(saved);
 });
