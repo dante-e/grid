@@ -1,10 +1,10 @@
 {
-  "name": "grid",
+  "name": "json-grid",
   "version": "2.0.0",
   "description": "Inspect JSON and XML in an interactive grid.",
   "main": "index.html",
   "homepage": "https://www.jsongrid.dev/",
-  "repository": "github:dante-e/grid",
+  "repository": "github:dante-e/json-grid",
   "type": "module",
   "scripts": {
     "dev": "vite",
